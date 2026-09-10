@@ -105,10 +105,9 @@ describe('TariffImportService - lectura del archivo', () => {
   });
 
   /**
-   * El origen aplicaba `strtolower` a los encabezados y exigia exactamente
-   * `code`, `description` y `dai` en ingles. Un archivo con "Codigo" y
-   * "Descripcion" — que es como lo produce quien captura — se leia como filas
-   * vacias y se importaba en silencio, sin error y sin datos.
+   * Exigir exactamente `code`, `description` y `dai` en ingles hace que un
+   * archivo con "Codigo" y "Descripcion" — que es como lo produce quien captura —
+   * se lea como filas vacias y se importe en silencio, sin error y sin datos.
    */
   it('reconoce encabezados en español con acentos y mayusculas', async () => {
     const { dataSource, aranceles } = crearDataSource();
@@ -170,8 +169,8 @@ describe('TariffImportService - lectura del archivo', () => {
   });
 
   /**
-   * `insertBatch` del origen abortaba el lote completo ante un codigo repetido,
-   * sin decir cual de los 8,000 renglones lo causaba.
+   * Una insercion por lotes aborta el archivo completo ante un codigo repetido,
+   * sin decir cual de los 8,000 renglones lo causo.
    */
   it('rechaza el segundo renglon con un codigo repetido dentro del mismo archivo', async () => {
     const { dataSource } = crearDataSource();
@@ -221,10 +220,10 @@ describe('TariffImportService - lectura del archivo', () => {
 
 describe('TariffImportService - importacion de aranceles', () => {
   /**
-   * El origen resolvia el padre contra un arreglo en memoria que SOLO contenia
-   * lo insertado en esa corrida: un arancel cuyo padre ya estaba en la base
-   * quedaba sin padre. Esta prueba fija que los niveles se procesan de 1 a 5 y
-   * que el hijo encuentra al padre insertado en el mismo archivo.
+   * Resolver el padre contra un arreglo en memoria con solo lo insertado en la
+   * corrida deja sin padre a un arancel cuyo padre ya estaba en la base. Esta
+   * prueba fija que los niveles se procesan de 1 a 5 y que el hijo encuentra al
+   * padre insertado en el mismo archivo.
    */
   it('asigna como padre el ancestro insertado antes en la misma corrida', async () => {
     const { dataSource, aranceles } = crearDataSource();
@@ -280,10 +279,10 @@ describe('TariffImportService - importacion de aranceles', () => {
 
 describe('TariffImportService - importacion de sinonimos', () => {
   /**
-   * La diferencia mas importante con el origen: `import_synonyms` construia
-   * filas con `level => 5` y las insertaba en la tabla **tariffs**. De ahi salen
-   * los 7,918 aranceles de nivel 5 y las 158 relaciones nivel 5 -> nivel 5 del
-   * volcado. Esta prueba fija que el sinonimo va a la tabla de sinonimos.
+   * La prueba central del modo sinonimos: insertar el termino como una fila de
+   * `tariffs` con `level => 5` es lo que produce relaciones nivel 5 -> nivel 5,
+   * de las que en los datos reales hay 158. Esta prueba fija que el sinonimo va a
+   * la tabla de sinonimos.
    */
   it('escribe en la tabla de sinonimos y no como un arancel de nivel 5', async () => {
     const { dataSource, sinonimos, aranceles } = crearDataSource();

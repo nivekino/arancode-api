@@ -22,9 +22,9 @@ type DiasDto = z.infer<typeof diasSchema>;
  * Bitacora de busquedas. Solo administradores: es informacion agregada de lo que
  * busca todo el mundo.
  *
- * El origen exponia `POST /api/tariffs/search` para ESCRIBIR la bitacora y
- * ningun endpoint para leerla: los 354 registros que trae el volcado nunca se
- * pudieron consultar desde la aplicacion.
+ * La bitacora se escribe sola y SE LEE desde aqui. Sin endpoints de lectura, los
+ * registros se acumulan sin que nadie pueda consultarlos desde la aplicacion, que
+ * es tanto como no tenerlos.
  */
 @ApiTags('busquedas')
 @UseGuards(SessionGuard, RolesGuard)

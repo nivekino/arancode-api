@@ -56,11 +56,9 @@ function rolesDe(metodo: keyof TariffsController): unknown {
 
 describe('TariffsController - autorizacion declarada', () => {
   /**
-   * Esta es la razon de existir de este bloque, y cubre la brecha del origen: el
-   * filtro `jwt` de CodeIgniter solo comprobaba que la sesion existiera, y el
-   * `role` viajaba en el token **sin que nada lo consultara**. Cualquier usuario
-   * autenticado podia dar de alta aranceles o subir un Excel que reescribe la
-   * tabla.
+   * Esta es la razon de existir de este bloque: comprobar la sesion NO es
+   * comprobar el rol. Sin la segunda, cualquier usuario autenticado puede dar de
+   * alta aranceles o subir un Excel que reescribe la tabla.
    *
    * Un endpoint de escritura al que se le olvide `@Roles(Admin)` compila, pasa
    * los tests de delegacion y queda abierto. Estas pruebas lo detectan.
@@ -81,7 +79,7 @@ describe('TariffsController - autorizacion declarada', () => {
   );
 
   it.each([['listar'], ['obtener'], ['ruta'], ['buscar']] as [keyof TariffsController][])(
-    'el endpoint de lectura %s no exige rol: basta la sesion, como en el origen',
+    'el endpoint de lectura %s no exige rol: basta la sesion',
     (metodo) => {
       expect(rolesDe(metodo)).toBeUndefined();
     },

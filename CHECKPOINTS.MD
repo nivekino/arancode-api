@@ -90,15 +90,15 @@ completo del JWT, va en Nivel B — no simulado con un mock que devuelve lo que 
 
 ## Reglas de negocio (no romper)
 
-- [ ] **Los 8 usuarios migrados siguen pudiendo iniciar sesión:**
-      `emailAndPassword.password.{hash,verify}` con bcrypt y `normalizarPrefijoBcrypt` intactos. El
-      hash de PHP tiene prefijo `2y` y better-auth usa scrypt por omisión; si esto se rompe, el
+- [ ] **Los 8 usuarios existentes siguen pudiendo iniciar sesión:**
+      `emailAndPassword.password.{hash,verify}` con bcrypt y `normalizarPrefijoBcrypt` intactos. Sus
+      hashes tienen prefijo `2y` y better-auth usa scrypt por omisión; si esto se rompe, el
       síntoma es *"contraseña incorrecta"*, no un error.
 - [ ] Contraseñas con bcrypt **costo 10** (`BCRYPT_SALT_ROUNDS`), en un solo lugar.
 - [ ] **Las columnas camelCase de las tablas `auth_*` no se renombraron.** better-auth arma su propio
       SQL y ningún test unitario lo ve.
-- [ ] **Todo endpoint de escritura declara `@Roles(UserRole.Admin)`.** El origen no comprobaba el rol
-      en ningún punto; un endpoint abierto por omisión no rompe ningún test.
+- [ ] **Todo endpoint de escritura declara `@Roles(UserRole.Admin)`.** Comprobar la sesión no es
+      comprobar el rol, y un endpoint abierto por omisión no rompe ningún test.
 - [ ] **El nivel y el formato del código se deducen del código**, no se aceptan del cliente.
 - [ ] **El orden de los ancestros** (del más cercano al más lejano) sigue intacto en `tariff-code.ts`.
 - [ ] Sin datos sensibles (hashes, secretos, cadenas de conexión) en logs, respuestas de API,

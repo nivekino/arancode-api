@@ -32,7 +32,7 @@ export interface ResultadoImportacion {
   rechazados: RenglonRechazado[];
 }
 
-/** Tamaño maximo del archivo, en bytes. El origen aceptaba 2 MB. */
+/** Tamaño maximo del archivo, en bytes. */
 export const TAMANO_MAXIMO_ARCHIVO = 5 * 1024 * 1024;
 
 /** Renglones maximos por archivo: cota para no quedarse sin memoria. */
@@ -41,30 +41,23 @@ const MAXIMO_RENGLONES = 20000;
 /**
  * Importacion de aranceles y de sinonimos desde Excel o CSV.
  *
- * Reemplaza a `TariffsController::import` e `import_synonyms`, con cuatro
- * diferencias que no son de estilo:
+ * Cuatro reglas que sostienen esta clase, y ninguna es de estilo:
  *
- *  1. **`import_synonyms` del origen NO insertaba sinonimos.** Construia filas
- *     con `'level' => 5` y la descripcion del renglon, y las metia en la tabla
- *     `tariffs` con `insertBatch`. Por eso el volcado tiene 7,918 aranceles de
- *     nivel 5 y 158 relaciones nivel 5 -> nivel 5: son textos de sinonimo
- *     guardados como aranceles. Aqui el modo `synonyms` escribe en `synonyms`.
+ *  1. **El modo `synonyms` escribe en la tabla `synonyms`.** Guardar el texto de
+ *     un sinonimo como si fuera un arancel de nivel 5 es lo que produce
+ *     relaciones nivel 5 -> nivel 5; en los datos reales hay 158 asi.
  *
- *  2. **`import` del origen reasignaba la variable que estaba recorriendo.**
- *     Dentro del `foreach ($data as $row)` hacia `$data = [...]` para armar la
- *     fila a insertar, sobreescribiendo la coleccion completa en la primera
- *     iteracion. El bucle seguia con la copia que PHP habia hecho al entrar, asi
- *     que "funcionaba", pero la respuesta devolvia como `data` la ultima fila
- *     armada en vez del resumen de la importacion.
+ *  2. **Nunca se reasigna la coleccion que se esta recorriendo.** Armar la fila a
+ *     insertar sobre la misma variable del bucle deja la respuesta con la ultima
+ *     fila en vez del resumen de la importacion, y el bucle parece funcionar.
  *
- *  3. **No habia deteccion de duplicados ni informe.** `insertBatch` sobre 8,000
- *     renglones con un codigo repetido abortaba el lote entero sin decir cual.
- *     Aqui cada renglon rechazado sale con su numero de fila y su motivo.
+ *  3. **Duplicados detectados y reportados.** Una insercion por lotes sobre 8,000
+ *     renglones con un codigo repetido aborta el lote entero sin decir cual. Aqui
+ *     cada renglon rechazado sale con su numero de fila y su motivo.
  *
- *  4. **Era reentrante y destructiva.** Volver a subir el mismo archivo
- *     duplicaba todo. Aqui un codigo que ya existe se ACTUALIZA (descripcion y
- *     DAI), lo que hace que subir el archivo corregido sea la forma normal de
- *     trabajar.
+ *  4. **Reentrante y no destructiva.** Un codigo que ya existe se ACTUALIZA
+ *     (descripcion y DAI) en vez de duplicarse, lo que hace que volver a subir el
+ *     archivo corregido sea la forma normal de trabajar.
  */
 @Injectable()
 export class TariffImportService {
@@ -77,14 +70,13 @@ export class TariffImportService {
    * Importa aranceles: crea los que no existen, actualiza los que si, y les
    * asigna padre.
    *
-   * El orden importa y es la razon por la que esto no es un `insertBatch`: un
+   * El orden importa y es la razon por la que esto no es una insercion por lotes: un
    * arancel solo puede apuntar a un padre que ya este en la tabla. Se procesa
    * **por nivel, de 1 a 5**, y dentro de cada nivel se resuelve el padre contra
    * lo que ya existe — incluido lo insertado por los niveles anteriores en esta
-   * misma corrida. El origen hacia esto con cinco bloques de codigo casi
-   * identicos, uno por nivel, y resolvia el padre contra un arreglo en memoria
-   * que solo contenia lo insertado en esa corrida: un arancel cuyo padre ya
-   * estaba en la base quedaba sin padre.
+   * misma corrida. El padre se resuelve contra la BASE y no contra un arreglo en
+   * memoria con lo insertado en esta corrida: con lo segundo, un arancel cuyo
+   * padre ya estaba en la tabla queda sin padre.
    */
   async importarAranceles(buffer: Buffer, usuarioId: string | null): Promise<ResultadoImportacion> {
     const { renglones, rechazados } = await this.leerArchivo(buffer);
@@ -152,12 +144,10 @@ export class TariffImportService {
   /**
    * Importa sinonimos: cada renglon aporta un termino a un arancel existente.
    *
-   * El casamiento se hace igual que en el origen — por el codigo truncado a
-   * nivel 4 — pero probando desde el codigo COMPLETO hacia arriba: un archivo que
-   * trae el codigo de 11 digitos debe pegarle al arancel de 11 digitos, no a su
-   * abuelo de 8. El origen truncaba siempre a nivel 4 con
-   * `getCodeUpToLevel($t['code'], 4)`, asi que todos los sinonimos de una
-   * subpartida terminaban colgados del mismo arancel de nivel 4.
+   * El casamiento prueba desde el codigo COMPLETO hacia arriba, no truncando
+   * siempre a nivel 4: un archivo que trae el codigo de 11 digitos debe pegarle al
+   * arancel de 11 digitos, no a su abuelo de 8. Con el truncado fijo, todos los
+   * sinonimos de una subpartida terminan colgados del mismo arancel de nivel 4.
    */
   async importarSinonimos(buffer: Buffer, usuarioId: string | null): Promise<ResultadoImportacion> {
     const { renglones, rechazados } = await this.leerArchivo(buffer);
@@ -223,11 +213,10 @@ export class TariffImportService {
    * Lee el archivo y devuelve los renglones validos y los rechazados.
    *
    * Reconoce las columnas por NOMBRE de encabezado, en minusculas y sin acentos,
-   * aceptando los alias en español ademas de los del origen (`code`,
-   * `description`, `dai`). El origen aplicaba `strtolower` a los encabezados y
-   * exigia exactamente esos tres nombres en ingles: un archivo con "Codigo" y
-   * "Descripcion" — que es como los produce quien captura — se leia como filas
-   * vacias y se importaba en silencio.
+   * aceptando los alias en español ademas de `code`, `description` y `dai`.
+   * Exigir solo los tres nombres en ingles hace que un archivo con "Codigo" y
+   * "Descripcion" — que es como los produce quien captura — se lea como filas
+   * vacias y se importe en silencio.
    */
   private async leerArchivo(
     buffer: Buffer,
@@ -479,9 +468,8 @@ function normalizarEncabezado(texto: string): string {
 /**
  * Limpia una descripcion: quita etiquetas HTML y colapsa espacios.
  *
- * Porta `TariffsController::clearDescription`. Hace falta porque los archivos
- * vienen de copiar y pegar de un navegador y traen `<span>`, `&nbsp;` y saltos
- * de linea dentro de la celda.
+ * Hace falta porque los archivos vienen de copiar y pegar de un navegador y
+ * traen `<span>`, `&nbsp;` y saltos de linea dentro de la celda.
  */
 function limpiarDescripcion(texto: string): string {
   return texto

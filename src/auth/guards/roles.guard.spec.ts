@@ -60,10 +60,9 @@ describe('RolesGuard', () => {
   });
 
   /**
-   * Es la brecha del origen: el filtro `jwt` solo comprobaba que la sesion
-   * existiera, y `role` viajaba en el token sin que nada lo consultara. Un
-   * usuario de rol Client podia subir un Excel que reescribe la tabla de
-   * aranceles.
+   * Cubre el riesgo central de este guard: comprobar la sesion NO es comprobar el
+   * rol. Sin esta separacion, un usuario de rol Client podria subir un Excel que
+   * reescribe la tabla de aranceles.
    */
   it('rechaza al cliente en un endpoint que exige admin', () => {
     reflector.getAllAndOverride.mockReturnValue([UserRole.Admin]);

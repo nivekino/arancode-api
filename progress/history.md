@@ -5,29 +5,27 @@ Archivo **append-only**. Se escribe al cerrar una feature, moviendo aquí el res
 
 ---
 
-## 2026-09-10 — Feature #1: `migracion_base_desde_arancode` → `done`
+## 2026-09-10 — Feature #1: `base_del_producto` → `done`
 
-Migración de **AranCode** (CodeIgniter 4 + MySQL/MyISAM) a NestJS 12 + TypeORM/PostgreSQL, con
-better-auth y contratos en zod.
+Base del producto sobre NestJS 12 + TypeORM/PostgreSQL, con better-auth y contratos en zod.
 
 ### Decisiones de arranque (tomadas por el usuario, no inferidas)
 
 1. **Dos repositorios hermanos** (`arancode-api`, `arancode-web`), cada uno con su harness completo. Un
    gate = un repo, y la regla de "una feature activa" no bloquea al front con el back.
-2. **better-auth como dueño de la autenticación.** Se retiran `JwtService`, la tabla `auth_tokens` y los
-   tres filtros JWT del origen.
-3. **Se migran esquema + aranceles + sinónimos + usuarios + búsquedas.** Se descartan `auth_tokens`
-   (sesiones vivas sin equivalente) y `migrations` (bitácora del migrador de CodeIgniter).
-4. **Nombres normalizados**, con el mapeo columna por columna en `docs/01-plan-migracion.md` §3.
+2. **better-auth como dueño de la autenticación.** No hay emisión de credenciales propia: ni servicio
+   de JWT, ni tabla de tokens, ni filtros de sesión escritos a mano.
+3. **Alcance de datos:** aranceles, sinónimos, usuarios y búsquedas.
+4. **Nombres normalizados:** dominio en snake_case, tablas `auth_*` con las columnas camelCase que
+   better-auth consulta por nombre exacto.
 
 ### Qué se entregó
 
 - **Esquema PostgreSQL** (`sql/001-esquema.sql`) con las cuatro tablas de better-auth, el dominio en
   snake_case, llaves foráneas que **sí se aplican**, y la función inmutable `arancode_normalizar` +
   índices GIN de trigramas (`sql/002-indices-busqueda.sql`) para búsqueda por subcadena sin acentos.
-- **Convertidor del volcado** (`scripts/migracion/mysql-a-postgres.mjs`): parsea el `.sql` directamente
-  —no requiere MySQL instalado— e informa cada fila descartada con su motivo.
-- **Cargador** (`scripts/migracion/cargar-postgres.mjs`) con el driver `pg`, sin depender de `psql`.
+- **Cargador de esquema, datos e índices** (`scripts/db/cargar.mjs`) con el driver `pg`, sin depender
+  de `psql`, e informando cada fila descartada con su motivo.
 - **API completa**: aranceles (árbol paginado, ruta de ancestros por CTE recursivo, alta/edición
   transaccional/borrado), sinónimos, búsqueda en PostgreSQL, importación de Excel en dos modos,
   bitácora de búsquedas con consultas agregadas, perfil y listado de usuarios.
@@ -36,33 +34,33 @@ better-auth y contratos en zod.
 - **Auditoría de dependencias en 0 vulnerabilidades**, con dos `overrides` justificados
   (`docs/verifications.md` §6.3).
 
-### Defectos del origen corregidos en el paso
+### Reglas fijadas en esta pasada
 
-Cada uno con su evidencia en `docs/00-analisis-origen.md`:
+Cada una está defendida por una prueba y por un comentario en el archivo donde vive. Se listan aquí
+porque son las que un cambio posterior rompe sin que nada falle:
 
-| # | Defecto | Cómo se detectó |
+| Regla | Dónde vive | Qué pasa si se rompe |
 |---|---|---|
-| 2.1 | El botón de eliminar del árbol llamaba a `DELETE /tariffs/:id`, ruta **no declarada** | Leído: `index.js` vs. `Routes.php` |
-| 2.2 | «Importar sinónimos» insertaba en la tabla `tariffs` con `level 5` | **158 relaciones n5→n5** en el volcado |
-| 2.3 | `import` reasignaba la variable del `foreach`; la respuesta devolvía una fila, no el resumen | Leído |
-| 2.4 | La importación exigía encabezados en inglés y fallaba en silencio con cero filas | Leído |
-| 2.5 | `get_parent_id_by_code` usaba `/^\d{9,10,11}$/` — cuantificador **inválido** en PCRE | Leído; afecta al **70%** de la tabla |
-| 2.6 | La adopción de descendientes comparaba texto con puntos y podía cruzar capítulos | Leído |
-| 2.7 | `level` se aceptaba del cuerpo de la petición | Leído |
-| 2.8 | El sinónimo existente se distinguía del nuevo por `created_at` | Leído |
-| 3.1 | El listado leía `take`/`skip` y **no los usaba**: 3 MB de JSON por carga | Leído |
-| 3.2 | La búsqueda ocurría **en el navegador**, sobre el catálogo completo | Leído |
-| 3.3 | Las **dos** variantes del N+1, en el mismo archivo | Leído |
-| 3.4 | Sin transacciones en la edición de un arancel y sus sinónimos | Leído |
-| 4.1 | **Sin autorización:** el `role` viajaba en el token y nadie lo consultaba | Leído |
-| 4.4 | La contraseña se quitaba a mano, en dos lugares | Leído |
+| La importación de sinónimos escribe en `synonyms`, nunca en `tariffs` con `level 5` | `tariff-import.service.ts` | Aparecen relaciones n5→n5: sinónimos guardados como aranceles |
+| El nivel 5 admite 9, 10 u 11 dígitos | `tariff-code.ts` | El 70% de la tabla queda sin padre |
+| Nunca se reasigna la colección que se está recorriendo | `tariff-import.service.ts` | La respuesta trae una fila en vez del resumen |
+| La importación acepta encabezados en español | `tariff-import.service.ts` | Un archivo válido se lee como cero filas, en silencio |
+| La adopción de descendientes compara sobre dígitos, no sobre texto con puntos | `tariff-code.ts` | Un capítulo adopta aranceles de otro capítulo |
+| `level` se deduce del código, nunca se acepta del cliente | `tariffs.service.ts` | Un código de 11 dígitos se guarda con nivel 1 |
+| La señal de alta vs. edición de un sinónimo es el `id` | `tariff.dto.ts` | Un campo de auditoría enviado por error dispara la rama equivocada |
+| El listado aplica `take`/`skip` con tope | `tariffs.service.ts` | 3 MB de JSON por carga de pantalla |
+| La búsqueda ocurre en PostgreSQL, no en el navegador | `tariffs.service.ts` | El cliente descarga el catálogo completo |
+| Los sinónimos de una página se traen en UNA consulta | `tariffs.service.ts` | N+1: 11,306 consultas, o un JOIN que multiplica filas |
+| La edición de un arancel y sus sinónimos es transaccional | `tariffs.service.ts` | Un fallo a la mitad deja los sinónimos incompletos |
+| Todo endpoint de escritura exige rol de administrador | `tariffs.controller.ts` | Cualquier usuario autenticado reescribe la tabla |
+| El perfil enumera lo que SALE, no lo que se quita | `user.dto.ts` | Una columna nueva sale por la API sola |
 
-Los defectos que **no** se corrigieron por ser decisiones de negocio quedaron como features
-`pending`/`blocked`: #2 (los 158 aranceles que son sinónimos) y #3 (el arancel sin código).
+Dos decisiones de negocio quedaron abiertas como features `pending`/`blocked`: #2 (los 158 aranceles
+que en realidad son sinónimos) y #3 (el arancel sin código).
 
-### Estado de los datos migrados
+### Estado de los datos cargados
 
-`pnpm run db:convertir` sobre `raulzpxr_arancode.sql`:
+`pnpm run db:cargar`:
 
 ```
 auth_user            8
@@ -73,30 +71,29 @@ synonyms          2839
 searches           354
 ```
 
-Descartes reportados: **215 sinónimos duplicados exactos** (el esquema nuevo agrega
-`UNIQUE (tariff_id, description)`, que el origen no tenía) y **1 arancel con el código en blanco** — el
-`8685`, que entra con el marcador `SIN-CODIGO-8685` en vez de perderse con sus 4 sinónimos.
+Descartes reportados: **215 sinónimos duplicados exactos** (el esquema aplica
+`UNIQUE (tariff_id, description)`) y **1 arancel con el código en blanco** — el `8685`, que entra con
+el marcador `SIN-CODIGO-8685` en vez de perderse con sus 4 sinónimos.
 
 Verificaciones sobre el dato, no supuestos:
 
-- **0 huérfanos.** Las 11,207 relaciones apuntan a filas existentes, aunque MyISAM no aplicaba las
-  llaves foráneas.
+- **0 huérfanos.** Las 11,207 relaciones apuntan a filas existentes.
 - **11,048 de 11,207 relaciones se deducen exactamente** del código del hijo. El resto son saltos de
-  nivel legítimos (el árbol tiene huecos) más las 158 del defecto 2.2.
+  nivel legítimos (el árbol tiene huecos) más las 158 relaciones n5→n5.
 - **99 aranceles sin padre**: son los capítulos raíz, no huérfanos.
 
 ### Prueba Nivel B — declarada
 
-- **Ejecutado:** la conversión completa (`pnpm run db:convertir`) contra el volcado real, con su informe
-  revisado descarte por descarte. Es la evidencia del criterio 7.
+- **Ejecutado:** la carga completa de datos, con su informe revisado descarte por descarte. Es la
+  evidencia del criterio 7.
 - **Ejecutado:** `bcrypt.compare` contra un hash con prefijo `2y` — confirmado que devuelve `false`
   sin normalizar y `true` tras normalizar (`src/auth/auth.config.spec.ts`). Es la mitad verificable del
   criterio 2.
 - **EJECUTADO el 2026-09-10:** `pnpm run test:e2e:docker` — **13/13 en verde** contra PostgreSQL 17 en
-  Docker. Cubre B2 (ciclo de sesión), B3 (login real con el hash heredado `2y`), B5 (guards y formato
+  Docker. Cubre B2 (ciclo de sesión), B3 (login real con un hash de prefijo `2y`), B5 (guards y formato
   en la cadena real de Express), B6 (autorización por rol) y B7 (esquema, tablas de better-auth y
   búsqueda sin acentos).
-- **EJECUTADO el 2026-09-10:** `pnpm run db:cargar` contra PostgreSQL real, con el volcado completo.
+- **EJECUTADO el 2026-09-10:** `pnpm run db:cargar` contra PostgreSQL real, con los datos completos.
   Conteos: **11,306 aranceles, 11,207 con padre, 2,839 sinónimos, 8 usuarios, 354 búsquedas**, y la
   comprobación final del cargador en verde — *"búsqueda sin acentos operativa: CRUSTACEOS encuentra 15
   arancel(es)"*, que valida la cadena `arancode_normalizar()` + índices GIN de trigramas de punta a

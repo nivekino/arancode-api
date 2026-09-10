@@ -18,10 +18,10 @@ pnpm-debug.log*
 .env.*
 !.env.example
 
-# Volcados y artefactos de la migracion de datos (pueden traer datos reales)
+# Archivos SQL con datos (pueden traer datos reales)
 #
 # La regla es de NEGACION POR DEFECTO: todo .sql de /sql queda fuera, y se
-# permite pieza por pieza. Un volcado de produccion copiado aqui por descuido no
+# permite pieza por pieza. Un respaldo de produccion copiado aqui por descuido no
 # se sube; el precio es que **un archivo de DDL nuevo hay que anadirlo abajo a
 # mano** o desaparece del repositorio sin aviso. Verificar con:
 #   git check-ignore -v sql/<archivo>.sql
@@ -29,8 +29,8 @@ pnpm-debug.log*
 !/sql/001-esquema.sql
 !/sql/002-indices-busqueda.sql
 
-# La salida del convertidor: trae los correos y los hashes reales de las
-# personas del volcado. Nunca se sube. Se regenera con `pnpm run db:convertir`.
+# Datos iniciales: traen los correos y los hashes reales de las personas.
+# Nunca se sube.
 /sql/salida
 
 # Sistema operativo y editores

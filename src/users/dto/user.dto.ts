@@ -2,14 +2,11 @@ import { z } from 'zod';
 import { UserRole } from '../enums/user-role.enum';
 
 /**
- * Perfil del usuario autenticado. Es la respuesta de `GET /api/users/me`, que
- * porta `AuthController::me` del origen.
+ * Perfil del usuario autenticado. Es la respuesta de `GET /api/users/me`.
  *
- * El origen devolvia la fila completa de la tabla con un `unset($user['password'])`
- * a mano — y lo hacia en DOS lugares (el controlador y la funcion global
- * `user()` del helper). Una columna nueva con dato sensible habria salido por la
- * API en cuanto se agregara, porque el filtro era una lista de lo que se quita,
- * no de lo que se publica. Aqui el esquema declara lo que SALE.
+ * El esquema declara lo que SALE, no lo que se quita. Devolver la fila completa
+ * menos una lista de campos sensibles funciona hasta que se agrega una columna:
+ * esa columna sale por la API sola, y ninguna prueba lo nota.
  */
 export const perfilSchema = z.object({
   id: z.string(),

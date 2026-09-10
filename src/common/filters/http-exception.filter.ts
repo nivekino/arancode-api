@@ -131,11 +131,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
    * Errores de restriccion de PostgreSQL traducidos a un 409 con mensaje de
    * negocio.
    *
-   * Existe por un caso concreto de este dominio: `uq_tariffs_code`. El origen
-   * validaba la unicidad del codigo en el controlador (`is_unique[tariffs.code]`),
-   * que hace un SELECT antes del INSERT y no protege contra dos altas
-   * simultaneas. Aqui la unicidad la garantiza la base, y sin esta rama el
-   * usuario veria un 500 genérico en vez de "ese codigo ya existe".
+   * Existe por un caso concreto de este dominio: `uq_tariffs_code`. La unicidad
+   * del codigo la garantiza la BASE, no una comprobacion previa en el
+   * controlador: un SELECT antes del INSERT no protege contra dos altas
+   * simultaneas. Sin esta rama el usuario veria un 500 generico en vez de "ese
+   * codigo ya existe".
    *
    * El `driverError` trae el nombre de la restriccion y, con el, el detalle de la
    * fila. Se usa el NOMBRE para elegir el mensaje y el detalle se queda en el log.

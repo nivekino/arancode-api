@@ -25,8 +25,8 @@ import { UserRole } from '../enums/user-role.enum';
 @Unique('uq_auth_user_email', ['email'])
 @Unique('uq_auth_user_username', ['username'])
 export class User {
-  // TEXT y no uuid generado: los ids los genera better-auth, y los usuarios
-  // migrados del volcado traen `usr_<id_user original>`.
+  // TEXT y no uuid generado: los ids los genera better-auth, y los usuarios que
+  // ya existen traen identificadores con el prefijo `usr_`.
   @PrimaryColumn({ type: 'text' })
   id!: string;
 
@@ -49,13 +49,12 @@ export class User {
   role!: UserRole;
 
   /**
-   * Del plugin `admin`. Sustituye al `status_id` del origen.
+   * Del plugin `admin`.
    *
    * Se llama `banned` y no `isActive` porque es la bandera que **better-auth
    * hace cumplir** al iniciar sesion. Una columna propia solo funcionaria
-   * mientras alguien recordara consultarla en cada punto de entrada; el origen la
-   * consultaba en un solo `if` de `AuthController::login`, y cualquier via de
-   * acceso nueva la habria omitido sin que nada fallara.
+   * mientras alguien recordara consultarla en CADA punto de entrada, y una via de
+   * acceso nueva la omitiria sin que nada fallara.
    */
   @Column({ type: 'boolean', default: false })
   banned!: boolean;

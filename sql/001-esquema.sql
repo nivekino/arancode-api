@@ -1,12 +1,9 @@
 -- =============================================================================
 -- arancode - Esquema PostgreSQL
 -- =============================================================================
--- Origen: volcado MySQL de AranCode (CodeIgniter 4), tablas `users`, `roles`,
--- `status_catalog`, `auth_tokens`, `tariffs`, `synonyms`, `searches`, `migrations`.
---
--- Este esquema NO es una traduccion literal del origen: normaliza nombres y tipos
--- (decision registrada en docs/01-plan-migracion.md seccion 3). El mapeo columna
--- por columna vive en ese documento y lo aplica scripts/migracion/mysql-a-postgres.mjs.
+-- Este archivo es la fuente de verdad del esquema: la aplicacion NUNCA lo
+-- modifica al arrancar (`synchronize: false`). Se aplica con
+-- `pnpm run db:cargar -- --solo-esquema`.
 --
 -- Dos convenciones de nombres CONVIVEN a proposito y no es un descuido:
 --
@@ -89,16 +86,15 @@ AS 'SELECT lower(public.unaccent(''public.unaccent''::regdictionary, txt))';
 --   * additionalFields propios: username.
 --
 -- `id` es TEXT porque better-auth genera sus propios identificadores. Los
--- usuarios migrados del volcado reciben `usr_<id_user original>`, lo que hace la
--- migracion reejecutable y deja rastreable de donde vino cada registro.
+-- usuarios cargados con datos iniciales llevan el prefijo `usr_`, lo que hace la
+-- carga reejecutable y deja rastreable de donde vino cada registro.
 --
--- NO hay columna `isActive`. El `status_id` del origen (active/inactive) se
--- migra a `banned`, que es la bandera que el plugin `admin` **hace cumplir**: un
+-- NO hay columna `isActive`. El estado activo/inactivo vive en `banned`, que es
+-- la bandera que el plugin `admin` **hace cumplir**: un
 -- usuario con banned = true no inicia sesion porque lo rechaza la libreria. Una
 -- columna propia `isActive` solo funcionaria mientras alguien recordara
--- consultarla en cada punto de entrada — y el dia que se olvidara, un usuario
--- dado de baja seguiria entrando sin que nada fallara. El origen la consultaba
--- en un solo `if` dentro de AuthController::login.
+-- consultarla en CADA punto de entrada — y el dia que se olvidara, un usuario
+-- dado de baja seguiria entrando sin que nada fallara.
 CREATE TABLE IF NOT EXISTS auth_user (
   id              text        PRIMARY KEY,
   name            text        NOT NULL,
@@ -114,20 +110,19 @@ CREATE TABLE IF NOT EXISTS auth_user (
   "updatedAt"     timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT uq_auth_user_email    UNIQUE (email),
   CONSTRAINT uq_auth_user_username UNIQUE (username),
-  -- El catalogo de roles del origen (tabla `roles`: Admin=1, Client=2) se
-  -- normaliza a este CHECK. Eran dos filas estaticas detras de una llave
-  -- foranea; un CHECK dice lo mismo sin un JOIN por consulta.
+  -- Los roles viven en un CHECK y no en una tabla `roles` con dos filas
+  -- estaticas detras de una llave foranea: un CHECK dice lo mismo sin un JOIN
+  -- por consulta.
   --
   -- Los valores tienen que coincidir con `defaultRole` y `adminRoles` de la
   -- configuracion del plugin admin (src/auth/auth.config.ts). El plugin usa
-  -- 'user' por omision; aqui es 'client' porque asi se llamaba en el origen.
+  -- 'user' por omision; aqui es 'client', que es el nombre del dominio.
   CONSTRAINT ck_auth_user_role     CHECK (role IN ('admin', 'client'))
 );
 
--- Sesiones. Sustituye a `auth_tokens` del origen (sid, token_version,
--- remember_me, revoked, last_seen, absolute_expires_at): better-auth maneja
--- expiracion, revocacion y renovacion por su cuenta, asi que esas columnas ya
--- no tienen dueño en nuestro codigo.
+-- Sesiones. NO lleva columnas propias de expiracion, revocacion, renovacion ni
+-- `last_seen`: todo eso lo maneja better-auth por su cuenta, y una columna
+-- paralela que nadie hace cumplir es peor que no tenerla.
 --
 -- Revocar una sesion = borrar la fila (o dejar que expire). No hay bandera
 -- `revoked`: better-auth no la consulta, y una bandera que nadie lee es una
@@ -156,11 +151,11 @@ CREATE INDEX IF NOT EXISTS idx_auth_session_expires ON auth_session ("expiresAt"
 -- Credenciales y proveedores. Con correo y contraseña, better-auth guarda el
 -- hash en `password` con "providerId" = 'credential'.
 --
--- El hash de los usuarios migrados es bcrypt (prefijo 2y, de PHP password_hash),
--- NO el scrypt que better-auth usa por omision. Por eso auth.config.ts declara
+-- El hash de los usuarios que ya existen es bcrypt (prefijo 2y), NO el scrypt
+-- que better-auth usa por omision. Por eso auth.config.ts declara
 -- emailAndPassword.password.hash / .verify con bcrypt. Si esa configuracion se
--- quita, TODOS los usuarios migrados dejan de poder entrar y el sintoma es
--- "contraseña incorrecta", no un error.
+-- quita, esos usuarios dejan de poder entrar y el sintoma es "contraseña
+-- incorrecta", no un error.
 CREATE TABLE IF NOT EXISTS auth_account (
   id                      text        PRIMARY KEY,
   "accountId"             text        NOT NULL,
@@ -207,10 +202,9 @@ CREATE INDEX IF NOT EXISTS idx_auth_verification_identifier
 --   nivel 4  Arancel      '01012100'      7 u 8 digitos  -> '0101.21.00'
 --   nivel 5  Arancel      '01012100000'   9 a 11 digitos -> '0101.21.00.000'
 --
--- `code` se guarda YA formateado con puntos (como en el origen) y es la llave de
--- negocio: la unicidad va sobre el, no sobre el id. El origen NO tenia esa
--- restriccion en la base — la validaba en el controlador con
--- is_unique[tariffs.code], que no protege contra dos altas simultaneas.
+-- `code` se guarda YA formateado con puntos y es la llave de negocio: la
+-- unicidad va sobre el, no sobre el id, y la impone la BASE. Validarla en el
+-- controlador con un SELECT previo no protege contra dos altas simultaneas.
 --
 -- `level` es redundante con la longitud de `code`, y se conserva a proposito:
 -- indexarlo permite listar un nivel completo sin recorrer los 11,340 registros
@@ -221,7 +215,7 @@ CREATE TABLE IF NOT EXISTS tariffs (
   code               varchar(20) NOT NULL,
   description        text        NOT NULL,
   -- Derecho Arancelario a la Importacion, en porcentaje. `numeric`, no `float`:
-  -- el origen usaba float(10,2) y un porcentaje es un valor exacto de negocio.
+  -- un porcentaje es un valor exacto de negocio y `float` no lo representa.
   dai                numeric(6, 2),
   external_reference varchar(100),
   level              smallint    NOT NULL,
@@ -238,7 +232,7 @@ CREATE TABLE IF NOT EXISTS tariffs (
     REFERENCES tariffs (id) ON DELETE SET NULL,
   CONSTRAINT fk_tariffs_author FOREIGN KEY (created_by)
     REFERENCES auth_user (id) ON DELETE SET NULL,
-  -- Un arancel no puede ser su propio padre. El origen no lo impedia.
+  -- Un arancel no puede ser su propio padre.
   CONSTRAINT ck_tariffs_no_autopadre CHECK (parent_id IS NULL OR parent_id <> id)
 );
 
@@ -250,9 +244,8 @@ CREATE INDEX IF NOT EXISTS idx_tariffs_code   ON tariffs (code);
 -- Sinonimos: terminos comerciales con los que la gente busca un arancel
 -- ("Cafe molido sin descafeinar" -> 0901.21.00). Son el corazon de la busqueda.
 --
--- `tariff_id` pasa a NOT NULL: en el origen era nullable, y un sinonimo sin
--- arancel no significa nada — es una fila que la busqueda encuentra y no puede
--- resolver.
+-- `tariff_id` es NOT NULL: un sinonimo sin arancel no significa nada — es una
+-- fila que la busqueda encuentra y no puede resolver.
 CREATE TABLE IF NOT EXISTS synonyms (
   id          bigserial   PRIMARY KEY,
   tariff_id   bigint      NOT NULL,
@@ -295,9 +288,8 @@ CREATE TABLE IF NOT EXISTS searches (
   id         bigserial    PRIMARY KEY,
   term       text         NOT NULL,
   scope      search_scope NOT NULL,
-  -- Cuantos resultados devolvio. No estaba en el origen y es el dato que
-  -- convierte la bitacora en informacion: una busqueda con 0 resultados es un
-  -- sinonimo que hace falta.
+  -- Cuantos resultados devolvio. Es el dato que convierte la bitacora en
+  -- informacion: una busqueda con 0 resultados es un sinonimo que hace falta.
   results    integer      NOT NULL DEFAULT 0,
   user_id    text,
   created_at timestamptz  NOT NULL DEFAULT now(),
@@ -312,11 +304,11 @@ CREATE INDEX IF NOT EXISTS idx_searches_user    ON searches (user_id);
 -- =============================================================================
 -- Nota sobre `updated_at`
 -- =============================================================================
--- No hay trigger que lo mantenga: lo escribe TypeORM con @UpdateDateColumn, y el
--- script de migracion lo escribe explicito con el valor del origen. Un trigger
--- ademas sobreescribiria con now() el valor historico que la migracion trae del
--- volcado, borrando cuando se modifico cada arancel realmente.
+-- No hay trigger que lo mantenga: lo escribe TypeORM con @UpdateDateColumn, y la
+-- carga de datos iniciales lo escribe explicito. Un trigger sobreescribiria con
+-- now() la fecha historica de cada fila, borrando cuando se modifico realmente
+-- cada arancel.
 --
 -- Consecuencia a tener presente: un UPDATE hecho a mano por psql NO actualiza
--- `updated_at`. Es el precio de conservar las fechas del origen.
+-- `updated_at`. Es el precio de conservar las fechas reales.
 -- =============================================================================

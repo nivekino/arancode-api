@@ -254,17 +254,16 @@ Vive en `@nestjs/swagger/dist/interfaces/open-api-spec.interface`, y el mapa `ex
 solo publica `.` y `./plugin`: la ruta profunda no resuelve y `import` falla con TS2307. El tipo se
 **deriva** de la firma de `ApiBody`, con un `Extract` porque `ApiBodyOptions` es una unión.
 
-### 6.7 pnpm: tres decisiones que no las toma la herramienta
+### 6.7 pnpm: dos decisiones que no las toma la herramienta
 
 El gestor es **pnpm**, fijado en `packageManager` de `package.json` (única fuente; el `Dockerfile` y
-CI lo toman de ahí vía corepack y `pnpm/action-setup`). Tres cosas se deciden a mano en
-`pnpm-workspace.yaml`, y las tres fallan **en silencio** si se toca sin entenderlas:
+CI lo toman de ahí vía corepack y `pnpm/action-setup`). Dos cosas se deciden a mano en
+`pnpm-workspace.yaml`, y las dos fallan **en silencio** si se toca sin entenderlas:
 
 | Clave | Qué decide | Qué pasa si se equivoca |
 |---|---|---|
 | `overrides` | Las versiones forzadas de §6.3 | La auditoría vuelve a 8 avisos, en verde |
 | `allowBuilds` | Qué paquete puede ejecutar código al instalarse | `bcrypt` sin construir: instala bien y **el login falla en ejecución** |
-| `minimumReleaseAgeExclude` | Qué versión recién publicada se acepta | CI falla en limpio con un mensaje que parece un lockfile corrupto |
 
 **`allowBuilds` es una lista de decisiones, no un trámite.** pnpm 10+ no ejecuta scripts de instalación
 salvo que el paquete esté ahí con `true`. No se resuelve con `pnpm approve-builds` aceptando todo:
@@ -277,13 +276,13 @@ apagada**. Se activa solo con la variable `BETTER_AUTH_TELEMETRY` o con `telemet
 opciones, y `src/auth/auth.config.ts` no pone ninguna de las dos. Si alguna vez aparece esa variable en
 un `.env`, es un envío de datos a un tercero que nadie pidió.
 
-**`minimumReleaseAgeExclude` es temporal.** pnpm rechaza paquetes publicados hace menos de 24 h, porque
-una versión recién salida es el blanco preferido de un ataque a la cadena de suministro. El árbol se
-instaló el **2026-09-10**, el mismo día en que salieron `better-auth` 1.7.4 y `zod` 4.6.1. Las
-excepciones se mantienen con evidencia, no por prisa: las dos versiones traen **atestación de
-procedencia SLSA v1 y dos firmas del registro**, o sea que las construyó el CI del repositorio
-declarado. En cuanto pasen las 24 h ese bloque se **borra** y todo sigue funcionando. Si sigue ahí
-semanas después, es deuda.
+**`minimumReleaseAgeExclude` ya no existe, y así debe quedarse.** pnpm rechaza paquetes publicados
+hace menos de 24 h, porque una versión recién salida es el blanco preferido de un ataque a la cadena de
+suministro. El árbol se instaló el **2026-09-10**, el mismo día en que salieron `better-auth` 1.7.4 y
+`zod` 4.6.1, así que pnpm escribió excepciones para esas versiones. El bloque era temporal por diseño y
+se **borró el 2026-09-10** de los dos `pnpm-workspace.yaml`. Si vuelve a aparecer, es porque alguien
+instaló una versión recién publicada: la excepción se justifica con evidencia (atestación de procedencia
+SLSA v1 y firmas del registro, como en su momento), no por prisa, y se borra en cuanto pase el plazo.
 
 ---
 

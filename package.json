@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "API de consulta y administracion del arancel: capitulos, partidas, subpartidas y aranceles con sus sinonimos. Migracion de AranCode (CodeIgniter 4 + MySQL) a NestJS 12 + TypeORM/PostgreSQL.",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "packageManager": "pnpm@12.3.4",
   "engines": {
     "node": ">=24.15.0",

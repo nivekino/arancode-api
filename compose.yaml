@@ -1,0 +1,60 @@
+# Entorno DESECHABLE para el Nivel B del harness (docs/verifications.md seccion 1).
+#
+#   docker compose up -d --wait db                       # solo PostgreSQL, para `npm run test:e2e`
+#   npm run test:e2e:docker                              # lo anterior + suite e2e + down -v, en un paso
+#   docker compose --profile app up -d --build --wait     # API + PostgreSQL, para los casos manuales
+#   docker compose --profile app down -v                  # apaga y borra TODO
+#
+# Reglas:
+# - Es una base de prueba que nace vacia y muere con `down -v` (tmpfs). ⚠️ NUNCA se apunta el
+#   Nivel B a una base con los 11,306 aranceles migrados: la suite hace DELETE acotados por
+#   prefijo, pero el riesgo no vale la conveniencia.
+# - Los valores por omision de abajo son SOLO para este contenedor local. No son secretos
+#   reales y no deben reutilizarse en ningun entorno con datos.
+# - La imagen es **postgres:17** y no una anterior: el esquema usa `pg_trgm` y `unaccent`, que
+#   vienen en la imagen oficial como extensiones disponibles pero NO instaladas — las instala
+#   `sql/001-esquema.sql` con `CREATE EXTENSION IF NOT EXISTS`.
+# - El healthcheck de `db` es lo que hace fiable `--wait`: la API reintenta la conexion
+#   (retryAttempts 5 x 5 s), pero la suite e2e no.
+
+name: arancode-api
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASS:-solo-local}
+      POSTGRES_DB: ${DB_NAME:-arancode}
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    # Datos en memoria: base desechable por construccion.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-arancode}']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    # Solo con `--profile app`: `npm run test:e2e` no lo necesita (la suite levanta la app en proceso).
+    profiles: [app]
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASS: ${DB_PASS:-solo-local}
+      DB_NAME: ${DB_NAME:-arancode}
+      # 32 caracteres minimo: lo exige el esquema de entorno. Es un valor de contenedor local.
+      AUTH_SECRET: ${AUTH_SECRET:-solo-local-cambiame-no-es-un-secreto-real}
+      AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - '${PORT:-3000}:3000'

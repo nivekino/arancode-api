@@ -1,0 +1,127 @@
+# Gate del harness en CI, sobre la version de Node acordada en .nvmrc.
+#
+# Tres trabajos independientes:
+#   nivel-a      La misma verificacion que corre cada agente en local (npm run harness:verify).
+#                Es la puerta que nunca se salta.
+#   nivel-b-e2e  La suite e2e (test/app.e2e-spec.ts) contra un PostgreSQL 17 efimero del propio
+#                runner, con el esquema y los indices ya aplicados. Cubre B2, B3, B5, B6 y B7.
+#   docker-smoke Construye la imagen (Dockerfile) y levanta API + PostgreSQL con compose.yaml,
+#                igual que en local, y comprueba que la API responde, publica Swagger y rechaza
+#                sin sesion.
+#
+# El Nivel B sigue siendo DECLARADO en progress/impl_<name>.md (docs/verifications.md seccion 1):
+# CI automatiza los casos que se pueden ejercitar por HTTP, pero los que exigen inspeccionar el
+# sistema fuera de las respuestas (los logs en disco, el plan de una consulta) se ejecutan y se
+# declaran por una persona.
+#
+# Seguridad de datos: las credenciales de abajo son de una base vacia que vive solo lo que dura
+# el job. No son secretos reales y no deben reutilizarse en ningun entorno con datos.
+name: gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  nivel-a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run harness:verify
+
+  nivel-b-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-solo-local
+          POSTGRES_DB: arancode
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d arancode"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASS: ci-solo-local
+      DB_NAME: arancode
+      AUTH_SECRET: ci-solo-local-no-es-un-secreto-real-de-32
+      AUTH_BASE_URL: http://127.0.0.1:3000
+      CORS_ORIGINS: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # El esquema PRIMERO: la suite no lo crea, y con `synchronize: false` la
+      # aplicacion tampoco. Sin este paso los tests fallan con "relation does
+      # not exist" y parece un problema de la suite.
+      - name: Aplicar el esquema y los indices (sin datos)
+        run: npm run db:cargar -- --sin-datos
+      - run: npm run test:e2e
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir y levantar API + PostgreSQL (compose.yaml)
+        run: docker compose --profile app up -d --build --wait
+      - name: Smoke - GET /api/ responde con el envoltorio estandar
+        run: |
+          body="$(curl -fsS http://localhost:3000/api/)"
+          echo "$body"
+          echo "$body" | grep -q '"service":"arancode-api"'
+          echo "$body" | grep -q '"isError":false'
+      - name: Smoke - Swagger publicado en /api/docs
+        run: curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:3000/api/docs | grep -qx 200
+      - name: Smoke - endpoint protegido responde 401 sin sesion, con formato estandar de error
+        run: |
+          body="$(curl -sS http://localhost:3000/api/users/me)"
+          echo "$body"
+          echo "$body" | grep -q '"statusCode":401'
+          echo "$body" | grep -q '"isError":true'
+      - name: Smoke - la respuesta de error no filtra detalle interno
+        run: |
+          body="$(curl -sS http://localhost:3000/api/users/me)"
+          if echo "$body" | grep -qi 'postgres\|password\|secret'; then
+            echo "La respuesta de error filtro detalle interno"; exit 1
+          fi
+      - name: Logs de los contenedores (solo si algo fallo)
+        if: failure()
+        run: docker compose --profile app logs
+      - name: Apagar y borrar
+        if: always()
+        run: docker compose --profile app down -v
+
+  auditoria:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # La linea base es 0 vulnerabilidades, y se mantiene con dos `overrides`
+      # justificados en docs/verifications.md seccion 6.3. Si esto se pone rojo,
+      # revisa si un paquete dejo de fijar su dependencia antes de quitar el override.
+      - name: npm audit sin vulnerabilidades
+        run: npm audit --audit-level=low

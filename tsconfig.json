@@ -1,0 +1,91 @@
+{
+  // Configuración base de TypeScript para NestJS (CommonJS + decoradores legacy).
+  // El build de producción usa tsconfig.build.json, que extiende este y excluye
+  // pruebas; las e2e usan test/tsconfig.json.
+  //
+  // Compilador: TypeScript 6.0.x (fijado con `~`). Es el techo del TOOLCHAIN, no
+  // del lenguaje: TypeScript 7.0.2 ya existe, pero typescript-eslint declara
+  // `typescript <6.1.0` y ts-jest `<7`. Subir el compilador dejaría al linter sin
+  // parser y a Jest sin transformador. Condiciones para subir: docs/verifications.md §6.
+  "compilerOptions": {
+    // --- Objetivo y librerías ---
+    // Base oficial `@tsconfig/node24`: target/lib es2024 (Node 24 LTS, Krypton).
+    "target": "ES2024",
+    // Solo "ES2024", sin las entradas `ESNext.*` de la base oficial de Node 24:
+    // bajo TypeScript 6, `ESNext.Iterator` se expande a `es2025.iterator` y
+    // typescript-eslint 8 no conoce ese valor — falla con "Invalid value for lib
+    // provided" en TODOS los archivos y deja el linter inservible. El tope de
+    // `lib`/`target` aquí lo pone el linter, no el compilador.
+    "lib": ["ES2024"],
+    // Obligatorio declararlo desde TypeScript 6: ya NO incluye automáticamente
+    // todos los @types instalados. Omitirlo deja los specs de src/ sin
+    // describe/it/expect ("Cannot find name 'describe'"). `jest` va aquí y no solo
+    // en la config de pruebas porque los `*.spec.ts` viven dentro de src/.
+    //
+    // ⚠️ Esta lista es EXCLUYENTE: un `@types/*` instalado que no esté aquí no se
+    // carga. `multer` está porque los endpoints de importación reciben
+    // `Express.Multer.File`, y ese namespace lo aporta `@types/multer` mediante
+    // una declaración global — sin la entrada, el typecheck falla con
+    // "Namespace 'global.Express' has no exported member 'Multer'" aunque el
+    // paquete esté instalado.
+    "types": ["node", "jest", "multer"],
+
+    // --- Módulos y salida ---
+    // `nodenext` es lo que habilita `require(esm)`: este repo es CommonJS y consume
+    // paquetes ESM puros (todos los `@nestjs/*` desde la v12, y `better-auth`).
+    // Ver el acoplamiento 1 de .claude/agents/planner.md.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "outDir": "./dist",
+    // Explícito a propósito: fija el layout de `dist/` (dist/main.js, no
+    // dist/src/main.js) para que `npm run start:prod` -> `node dist/main` siga
+    // resolviendo. Desde TypeScript 6 el valor por omisión es el directorio del
+    // tsconfig, así que sin declararlo la salida se movería en silencio.
+    "rootDir": "./src",
+
+    // --- Decoradores ---
+    // NestJS y TypeORM dependen de los decoradores legacy (Stage 2) y de los
+    // metadatos de tipo en runtime: de ahí sale la inyección de dependencias.
+    // NO migres a los decoradores estándar de TS 5+: `emitDecoratorMetadata` no
+    // aplica a ellos y la DI de NestJS deja de resolver tipos.
+    // Por lo mismo NO habilites `verbatimModuleSyntax` ni la regla
+    // `consistent-type-imports` del linter: convertirían los imports de tipos en
+    // `import type`, y un tipo borrado en compilación no puede emitirse como
+    // metadato. Tampoco `erasableSyntaxOnly`: prohíbe las parameter properties
+    // (`constructor(private readonly x: X)`) que son la base de la DI de NestJS.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+
+    // --- Rigor de tipos ---
+    "strict": true,
+    // Única excepción a `strict`, y es obligatoria aquí: las entidades de TypeORM
+    // declaran propiedades que se llenan FUERA del constructor (el ORM al
+    // hidratar). Con este check activo, `@Column() code: string;` sería un error
+    // de compilación en cada entidad. No lo pongas en true: rompe el build completo.
+    "strictPropertyInitialization": false,
+    // Un índice fuera de rango o una llave ausente devuelven `T | undefined`, no
+    // `T`. Obliga a comprobar antes de usar (p. ej. `mock.calls[0]`), que es
+    // exactamente el tipo de error que un test con mocks deja pasar en silencio.
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // Verifica el código propio pero no los .d.ts de node_modules: sin esto, un
+    // tipo roto en una dependencia transitiva tumba el build propio.
+    "skipLibCheck": true,
+
+    // --- Desarrollo ---
+    "declaration": true,
+    "sourceMap": true,
+    "removeComments": true,
+    "incremental": true
+  },
+  // `test/` tiene su propio tsconfig (test/tsconfig.json): esas pruebas corren
+  // transpiladas a CommonJS por ts-jest, no bajo la resolución ESM que nodenext
+  // aplica a los import() dinámicos. Ahí se explica el detalle.
+  "exclude": ["node_modules", "dist", "coverage", "test"]
+}

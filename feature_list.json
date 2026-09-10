@@ -1,0 +1,264 @@
+{
+  "project": "arancode-api",
+  "description": "API de consulta y administracion del arancel aduanero: capitulos, partidas, subpartidas y aranceles con sus sinonimos. Migracion de AranCode (CodeIgniter 4 + MySQL/MyISAM) a NestJS 12 + TypeORM 1.x/PostgreSQL, con better-auth y contratos declarados en zod. El analisis del origen y sus defectos medidos estan en docs/00-analisis-origen.md; el mapeo columna por columna en docs/01-plan-migracion.md.",
+  "rules": {
+    "una_feature_a_la_vez": "Solo una feature puede estar en un estado activo (red, green, in_review).",
+    "estados_validos": ["pending", "red", "green", "in_review", "done", "blocked"],
+    "estados_activos": ["red", "green", "in_review"],
+    "ciclo": "pending -> [planner si needs_design] -> (implementer fase RED) -> red -> PUERTA HUMANA -> (implementer fase GREEN) -> green -> [reviewer] -> in_review -> done",
+    "tdd_obligatorio": "Toda feature nace con tdd: true (lo exige el CHECK 3e). La prueba se escribe ANTES del codigo y se demuestra en rojo. La evidencia RED (salida de Jest fallando) se pega en progress/impl_<name>.md y debe mencionar cada archivo de la bateria. Un test escrito despues de que el codigo ya pasa no demuestra nada.",
+    "red_modo": "Como se demostro el rojo. 'nuevo' (por omision): la bateria FALLA en disco y el gate tolera fallos de typecheck, lint y jest SOLO en los archivos del tdd_contract. 'caracterizacion': el comportamiento ya existia, la bateria pasa en disco y el rojo se demostro rompiendo el codigo a proposito (mutacion) antes de restaurarlo; la Evidencia RED describe esa mutacion.",
+    "puerta_humana": "El usuario aprueba la bateria de tests en rojo antes de que se implemente una sola linea. Es el unico punto donde el ciclo se detiene solo.",
+    "trazabilidad": "Cada criterio de 'acceptance' tiene su entrada en 'tdd_contract' con el nombre exacto del it() que lo prueba y el archivo donde vive. El gate valida que ese texto exista realmente, desde el estado red.",
+    "definicion_de_hecho": "Ver CHECKPOINTS.MD. Una feature pasa a 'done' solo con el gate de dos niveles cumplido (Nivel A en verde: estructura + typecheck + lint + build + jest + cobertura; Nivel B declarado) y veredicto APROBADO del reviewer.",
+    "tdd_exentas_legacy": [
+      {
+        "id": 1,
+        "motivo": "La migracion base se escribio en una sola pasada el 2026-09-10: el codigo y sus 202 pruebas nacieron juntos, no en ciclo RED->GREEN. Su tdd_contract se levanto leyendo los specs reales, asi que la TRAZABILIDAD es verificable (el CHECK 3c la comprueba en disco); lo que no existe es la evidencia RED, y no puede producirse retroactivamente. Fabricarla seria peor que declararla ausente. Toda feature posterior nace con tdd: true."
+      }
+    ],
+    "baseline_advertencias": 0,
+    "cobertura_minima": {
+      "lineas": 80,
+      "sentencias": 80,
+      "funciones": 71,
+      "ramas": 62
+    },
+    "cobertura_nota": "Piso de cobertura de jest (porcentajes). Es un trinquete: solo sube. Medido el 2026-09-10 al cerrar la migracion base: 84.42/83.67/75/66.23 con 202 pruebas en 17 suites. Lo que queda sin cubrir y por que esta en docs/verifications.md seccion 4. En fase RED (modo nuevo) no se evalua.",
+    "baseline_fuente_de_verdad": "docs/verifications.md seccion 4. NO lo cites de memoria: un baseline obsoleto detiene al leader y hace que el reviewer rechace con el repo en estado correcto."
+  },
+  "features": [
+    {
+      "id": 1,
+      "name": "migracion_base_desde_arancode",
+      "title": "Migracion base de AranCode a NestJS 12 + PostgreSQL, con better-auth y contratos en zod",
+      "description": "Porta el dominio completo (aranceles, sinonimos, busquedas, usuarios), sustituye el JWT propio y la tabla auth_tokens por better-auth conservando los hashes bcrypt de PHP, normaliza el esquema a PostgreSQL con los indices de busqueda, y convierte los 11,306 aranceles del volcado MySQL. Se corrigen en el paso los defectos del origen documentados en docs/00-analisis-origen.md: la ruta DELETE que el front llamaba y no existia, la importacion de sinonimos que escribia en la tabla de aranceles, el regex invalido que impedia encontrar el padre de un nivel 5, la paginacion ignorada, la busqueda en el navegador y la ausencia total de autorizacion por rol.",
+      "acceptance": [
+        "El arbol se lee paginado y por rama, con los sinonimos de la pagina en UNA sola consulta, y el nivel y el formato del codigo se DEDUCEN del codigo capturado (nunca se aceptan del cliente).",
+        "Los usuarios del volcado pueden iniciar sesion con su contraseña anterior: el hash bcrypt de PHP (prefijo 2y) verifica con la libreria de Node.",
+        "Todos los endpoints de escritura exigen rol de administrador, y los guards se declaran en el orden que hace que el rol se pueda comprobar.",
+        "La busqueda ocurre en PostgreSQL sin distinguir acentos ni mayusculas, usando los indices de trigramas, y registra en la bitacora cuantos resultados devolvio.",
+        "La importacion de Excel reconoce encabezados en español, escribe los sinonimos en la tabla de sinonimos, y reporta cada renglon rechazado con su numero de fila y su motivo.",
+        "Ningun dato sensible (hash, secreto, cadena de conexion, detalle interno de PostgreSQL) sale por una respuesta de la API, por un log ni por un archivo de prueba.",
+        "El esquema y los datos del volcado se cargan en PostgreSQL de forma reejecutable y auditable: la conversion informa cada fila descartada con su motivo."
+      ],
+      "needs_design": false,
+      "needs_design_motivo": "El alcance lo fijo el usuario con cuatro decisiones explicitas al inicio (dos repos hermanos, better-auth como dueño del auth, migrar esquema mas aranceles/sinonimos/usuarios, normalizar los nombres del esquema). El plano de la migracion es docs/01-plan-migracion.md, escrito antes del codigo.",
+      "tdd": false,
+      "red_modo": "nuevo",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "aplica limit y offset a la consulta, que el origen ignoraba",
+          "archivo": "src/tariffs/tariffs.service.spec.ts",
+          "nota": "El origen leia take y skip y llamaba a getTariffsWithSynonyms() sin pasarlos: 3 MB de JSON por carga."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "trae los sinonimos de varios aranceles con una sola consulta",
+          "archivo": "src/tariffs/tariffs.service.spec.ts",
+          "nota": "Cierra las DOS variantes del N+1 que el origen tenia en el mismo archivo."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "reconoce 9 digitos como nivel 5, que el regex invalido del origen nunca alcanzaba",
+          "archivo": "src/tariffs/tariff-code.spec.ts",
+          "nota": "El /^\\d{9,10,11}$/ del origen no es valido en PCRE: el 70% de la tabla quedaba sin padre."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "devuelve los ancestros del mas cercano al mas lejano",
+          "archivo": "src/tariffs/tariff-code.spec.ts",
+          "nota": "El orden es el contrato: el arbol tiene huecos (209 relaciones n1->n5 en el volcado)."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "permite que bcrypt de Node verifique la contraseña original de un hash estilo PHP",
+          "archivo": "src/auth/auth.config.spec.ts",
+          "nota": "Con su prueba negativa al lado: sin normalizar, bcrypt devuelve false y parece contraseña olvidada."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": null,
+          "archivo": null,
+          "nota": "Caso B3 de test/app.e2e-spec.ts: el usuario se siembra con el hash 2y escrito DIRECTO en la base y se inicia sesion por el handler real de better-auth. El Nivel A no puede probar que la libreria llame a ese verify en su flujo."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "rechaza al cliente en un endpoint que exige admin",
+          "archivo": "src/auth/guards/roles.guard.spec.ts",
+          "nota": "El origen no comprobaba el rol en ningun punto: un Client podia reescribir la tabla con un Excel."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "declara SessionGuard y RolesGuard en el controlador, en ese orden",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "Lee el metadato real. Un endpoint de escritura al que se le olvide @Roles no rompe ningun otro test; el it.each de ese archivo lo detecta."
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "manda el patron LIKE ya normalizado, para que el indice de trigramas se use",
+          "archivo": "src/tariffs/tariffs.service.spec.ts",
+          "nota": "Sin normalizar, la respuesta sigue siendo correcta y la consulta pasa a recorrer la tabla completa en cada tecleo."
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "registra la busqueda con 0 resultados, que es el dato que dice que sinonimo falta",
+          "archivo": "src/tariffs/tariffs.service.spec.ts",
+          "nota": "La columna results no existia en el origen: la bitacora guardaba el termino y nada mas."
+        },
+        {
+          "criterio": 4,
+          "nivel": "B",
+          "test": null,
+          "archivo": null,
+          "nota": "La funcion arancode_normalizar y los indices GIN los define el SQL, no las entidades. Se verifica en test/app.e2e-spec.ts (bloque B7 y busqueda contra la base real)."
+        },
+        {
+          "criterio": 5,
+          "nivel": "A",
+          "test": "escribe en la tabla de sinonimos y no como un arancel de nivel 5",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "El import_synonyms del origen insertaba en tariffs con level 5: de ahi salen las 158 relaciones n5->n5 del volcado."
+        },
+        {
+          "criterio": 5,
+          "nivel": "A",
+          "test": "reconoce encabezados en español con acentos y mayusculas",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "El origen exigia code/description/dai en ingles y se importaba en silencio con cero filas."
+        },
+        {
+          "criterio": 5,
+          "nivel": "A",
+          "test": "rechaza con su numero de fila y su motivo el renglon sin descripcion",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "insertBatch del origen abortaba el lote completo sin decir cual de los 8,000 renglones fallo."
+        },
+        {
+          "criterio": 6,
+          "nivel": "A",
+          "test": "no devuelve al cliente el mensaje interno de un error de PostgreSQL desconocido",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts",
+          "nota": "El message del driver cita el VALOR de la fila que fallo."
+        },
+        {
+          "criterio": 6,
+          "nivel": "A",
+          "test": "no incluye el valor de AUTH_SECRET en el mensaje de error",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "El mensaje de arranque va a la consola y, en un contenedor, a su log."
+        },
+        {
+          "criterio": 6,
+          "nivel": "A",
+          "test": "no serializa un objeto arbitrario a JSON al registrarlo",
+          "archivo": "src/common/logger/winston-logger.service.spec.ts",
+          "nota": "Winston escribe a archivo rotado: lo logueado queda en disco."
+        },
+        {
+          "criterio": 6,
+          "nivel": "A",
+          "test": "no expone banReason ni banExpires, que son datos internos de administracion",
+          "archivo": "src/users/users.service.spec.ts",
+          "nota": "El DTO enumera lo que SALE. El origen quitaba la contraseña a mano, en dos lugares distintos."
+        },
+        {
+          "criterio": 7,
+          "nivel": "B",
+          "test": null,
+          "archivo": null,
+          "nota": "Ejecutado el 2026-09-10 con `npm run db:convertir` sobre raulzpxr_arancode.sql: 11,306 aranceles, 11,207 relaciones padre-hijo, 2,839 sinonimos, 8 usuarios, 354 busquedas; 215 sinonimos duplicados y 1 arancel sin codigo reportados uno por uno. La carga contra PostgreSQL (`npm run db:cargar`) queda declarada en progress/history.md. Un script no puede probarse solo: la evidencia es la salida de su informe."
+        }
+      ],
+      "status": "done"
+    },
+    {
+      "id": 2,
+      "name": "limpiar_aranceles_que_son_sinonimos",
+      "title": "Separar los 158 aranceles que en realidad son textos de sinonimo",
+      "description": "El import_synonyms del origen insertaba los renglones del archivo en la tabla `tariffs` con level 5 en vez de en `synonyms` (docs/00-analisis-origen.md seccion 2.2). El volcado trae 158 relaciones padre-hijo de nivel 5 a nivel 5, que es la huella de ese defecto: un arancel no puede ser padre de otro de su mismo nivel. Hay que identificarlos, confirmar arancel por arancel cual es su arancel real, moverlos a la tabla de sinonimos y borrar la fila de tariffs.",
+      "acceptance": [
+        "Un informe lista los aranceles candidatos con su padre, su codigo y su descripcion, sin modificar nada, para que una persona lo revise antes de mover una sola fila.",
+        "La operacion es transaccional y reversible: se puede volver al estado anterior con el volcado y la migracion.",
+        "Ningun sinonimo se pierde y ningun arancel legitimo se borra."
+      ],
+      "needs_design": true,
+      "needs_design_motivo": "D4 - mueve filas entre dos tablas del esquema. D10 - operacion de varios pasos que debe ser atomica. D11 - el criterio para decidir cual es el arancel real de cada uno es una decision de negocio, no una regla que se pueda inferir del dato.",
+      "tdd": true,
+      "status": "pending"
+    },
+    {
+      "id": 3,
+      "name": "corregir_arancel_sin_codigo",
+      "title": "Asignar su codigo real al arancel que llego en blanco del volcado",
+      "description": "El arancel 8685 tiene el codigo vacio en el origen, con descripcion ('- - Codos, curvas y manguitos, roscados'), padre, DAI, nivel y 4 sinonimos intactos. La migracion lo conserva con el marcador SIN-CODIGO-8685 en vez de descartarlo o de adivinar el codigo. Sus hermanos son 7307.21.00.000 y 7307.23.00.000. Hace falta que una persona confirme el codigo correcto y capturarlo.",
+      "acceptance": [
+        "El arancel queda con su codigo real, su nivel recalculado a partir de ese codigo y su padre reasignado.",
+        "Sus 4 sinonimos siguen apuntando a el.",
+        "Ya no queda ninguna fila con el prefijo SIN-CODIGO en la tabla."
+      ],
+      "needs_design": false,
+      "needs_design_motivo": "Es una captura por la interfaz existente una vez que el negocio confirme el codigo. No toca contrato ni esquema.",
+      "tdd": true,
+      "status": "blocked",
+      "bloqueo": "Requiere que el negocio confirme el codigo arancelario correcto. La nomenclatura sugiere 7307.22.00.000 por los hermanos y la descripcion, pero no se captura un dato de negocio por deduccion."
+    },
+    {
+      "id": 4,
+      "name": "alta_de_usuarios_desde_la_aplicacion",
+      "title": "Pantalla y contrato para dar de alta, vetar y cambiar el rol de usuarios",
+      "description": "Las rutas del plugin admin de better-auth ya existen en la API (/api/auth/admin/create-user, ban-user, set-role), pero no hay contrato propio documentado en Swagger ni forma de usarlas desde la aplicacion. El origen tenia AuthController::register sin ruta que lo expusiera: las cuentas se creaban a mano en la base.",
+      "acceptance": [
+        "Un administrador puede dar de alta un usuario con su rol, y el usuario recibe una credencial con la que puede iniciar sesion.",
+        "Un administrador puede vetar y reactivar a un usuario, y el vetado deja de poder iniciar sesion de inmediato.",
+        "Un cliente no puede acceder a ninguna de esas operaciones.",
+        "El contrato queda documentado: las rutas del plugin no aparecen en /api/docs porque no pasan por el enrutador de NestJS."
+      ],
+      "needs_design": true,
+      "needs_design_motivo": "D2 - contrato publico nuevo. D3 - toca autenticacion y autorizacion. D6 - maneja correos y credenciales de personas.",
+      "tdd": true,
+      "status": "pending"
+    },
+    {
+      "id": 5,
+      "name": "restablecimiento_de_contrasena",
+      "title": "Restablecimiento de contraseña por correo",
+      "description": "better-auth trae el flujo completo (requestPasswordReset, resetPassword y la tabla auth_verification, que ya existe en el esquema), pero requiere un `sendResetPassword` configurado con un servicio de correo. Hoy no hay ninguno, y por eso `requireEmailVerification` esta en false: con ambos activos y sin servicio de correo, nadie podria entrar.",
+      "acceptance": [
+        "Un usuario puede pedir el restablecimiento y recibe un enlace con vigencia limitada.",
+        "El enlace usado deja de servir.",
+        "Ni el token ni el correo aparecen en ningun log."
+      ],
+      "needs_design": true,
+      "needs_design_motivo": "D3 - toca autenticacion. D6 - manda datos de contacto a un servicio externo. D8 - agrega configuracion y secretos (credenciales del servicio de correo). D9 - agrega una dependencia.",
+      "tdd": true,
+      "status": "pending"
+    },
+    {
+      "id": 6,
+      "name": "exportacion_a_excel",
+      "title": "Exportar el arbol y los sinonimos a Excel",
+      "description": "El origen solo importaba. Exportar cierra el ciclo: permite corregir en Excel y volver a subir, que es como trabaja quien mantiene el catalogo. La dependencia (exceljs) ya esta instalada y probada en el importador.",
+      "acceptance": [
+        "Se puede exportar el arbol completo o una rama, con los sinonimos de cada arancel.",
+        "El archivo exportado se puede volver a importar sin perder ni duplicar nada.",
+        "La exportacion no carga los 11,306 registros en memoria de golpe."
+      ],
+      "needs_design": true,
+      "needs_design_motivo": "D2 - contrato publico nuevo (respuesta binaria, no JSON: el ResponseInterceptor global envolveria el archivo). D10 - consulta de varios pasos sobre toda la tabla.",
+      "tdd": true,
+      "status": "pending"
+    }
+  ]
+}

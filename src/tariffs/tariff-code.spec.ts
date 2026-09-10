@@ -12,8 +12,8 @@ import {
 /**
  * Pruebas de las reglas del codigo arancelario.
  *
- * Los casos no son inventados: salen de los 11,306 aranceles del volcado de
- * AranCode. La distribucion real de formatos por nivel esta en el comentario de
+ * Los casos no son inventados: salen de los 11,306 aranceles reales. La
+ * distribucion de formatos por nivel esta en el comentario de
  * cabecera de tariff-code.ts, y cada bloque de abajo cubre una forma que existe
  * en los datos — incluidas las de un solo digito en el ultimo tramo, que a
  * primera vista parecen datos malos y no lo son.
@@ -48,16 +48,16 @@ describe('identificarNivel', () => {
    * 5 digitos (`0101.2`) y 274 aranceles tienen 7 (`0101.21.0`). Un rango de
    * longitud fija los habria rechazado a todos.
    */
-  it('acepta la longitud impar del ultimo tramo, que si existe en los datos del origen', () => {
+  it('acepta la longitud impar del ultimo tramo, que si existe en los datos reales', () => {
     expect(identificarNivel('01012')).toBe(TariffLevel.Subpartida);
   });
 
   /**
-   * El nivel 5 del origen usaba `/^\d{9,10,11}$/`, un cuantificador que PCRE no
-   * acepta: la rama nunca se cumplia. Este caso fija que 9 digitos SI son nivel
-   * 5, que es lo que ese defecto impedia.
+   * El nivel 5 admite 9, 10 u 11 digitos. Este caso fija el extremo inferior: un
+   * rango mal escrito que empiece en 10 deja fuera al 70% de la tabla sin que
+   * ninguna otra prueba lo note.
    */
-  it('reconoce 9 digitos como nivel 5, que el regex invalido del origen nunca alcanzaba', () => {
+  it('reconoce 9 digitos como nivel 5, el extremo inferior del rango', () => {
     expect(identificarNivel('010121000')).toBe(TariffLevel.ArancelNacional);
   });
 
@@ -73,7 +73,7 @@ describe('identificarNivel', () => {
     expect(identificarNivel('')).toBeNull();
   });
 
-  it('devuelve null para el marcador SIN-CODIGO que la migracion pone en las filas sin codigo', () => {
+  it('devuelve null para el marcador SIN-CODIGO de las filas sin codigo', () => {
     expect(identificarNivel('SIN-CODIGO-8685')).toBeNull();
   });
 });
@@ -144,8 +144,8 @@ describe('codigosAncestros', () => {
   });
 
   it('formatea cada ancestro con los puntos de SU nivel, no con los del codigo original', () => {
-    // El origen armaba el candidato de nivel 2 como '0101' (sin punto), y lo
-    // almacenado es '01.01': la comparacion nunca casaba.
+    // Lo almacenado en el nivel 2 es '01.01', no '0101': un candidato armado sin
+    // los puntos de SU nivel no casa nunca.
     expect(codigosAncestros('01012100', TariffLevel.Arancel)).toEqual(['0101.21', '01.01', '01']);
   });
 
@@ -187,10 +187,10 @@ describe('soloDigitos y prefijoDescendientes', () => {
   });
 
   /**
-   * El origen buscaba descendientes con `code LIKE '34%'` sobre el codigo CON
-   * puntos: ese patron casa con '34.01' pero tambien con '3401.10.00', que
-   * pertenece a otro capitulo. Trabajar sobre digitos elimina la ambiguedad, y
-   * esta prueba fija que el prefijo son digitos y no texto con formato.
+   * Buscar descendientes con `LIKE '34%'` sobre el codigo CON puntos casa con
+   * '34.01' pero tambien con '3401.10.00', que pertenece a otro capitulo.
+   * Trabajar sobre digitos elimina la ambiguedad, y esta prueba fija que el
+   * prefijo son digitos y no texto con formato.
    */
   it('prefijoDescendientes devuelve digitos, no el codigo con puntos', () => {
     expect(prefijoDescendientes('34.01')).toBe('3401');

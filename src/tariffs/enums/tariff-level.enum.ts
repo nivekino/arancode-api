@@ -6,10 +6,9 @@
  * `codigosAncestros`. Un enum de cadenas obligaria a una tabla de conversion solo
  * para poder restar.
  *
- * Los nombres 4 y 5 se llaman distinto a proposito aunque el front del origen
- * mostrara la misma etiqueta ("Arancel") para los dos: son niveles distintos de
- * la nomenclatura y confundirlos es lo que produjo las relaciones nivel 5 ->
- * nivel 5 del volcado (ver docs/00-analisis-origen.md).
+ * Los nombres 4 y 5 se llaman distinto a proposito: mostrar la misma etiqueta
+ * ("Arancel") para los dos los confunde, y esa confusion es la que produce
+ * relaciones nivel 5 -> nivel 5, que en los datos reales existen.
  */
 export enum TariffLevel {
   /** 2 digitos. `01` — "ANIMALES". */

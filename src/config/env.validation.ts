@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 /**
- * Esquema de variables de entorno. Reemplaza al `app/Config/*.php` del origen
- * CodeIgniter, donde cada clase de configuracion leia `env()` por su cuenta y un
- * valor ausente se descubria en la primera peticion que lo usaba.
+ * Esquema de variables de entorno. Se valida TODO al arrancar y en un solo
+ * lugar: si cada modulo leyera `process.env` por su cuenta, un valor ausente se
+ * descubriria en la primera peticion que lo usa, en produccion.
  *
  * Se valida con **zod**, no con class-validator. La diferencia no es de gusto:
  * class-validator sobre una clase depende de `emitDecoratorMetadata` para saber a
@@ -59,8 +59,8 @@ export const envSchema = z.object({
    * aqui para que ni `main.ts` ni la configuracion de better-auth tengan que
    * volver a partir la cadena y quedar en desacuerdo.
    *
-   * Sustituye al `origin: '*'` heredado: con cookies de sesion, un comodin no es
-   * una opcion — el navegador rechaza `credentials: 'include'` contra
+   * Nunca un comodin: con cookies de sesion, `origin: '*'` no es la opcion
+   * permisiva — el navegador rechaza `credentials: 'include'` contra
    * `Access-Control-Allow-Origin: *`, asi que un comodin aqui no seria permisivo,
    * seria un login que no funciona.
    */

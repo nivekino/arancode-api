@@ -25,7 +25,7 @@
 # donde viven los archivos reales. Copiar solo los enlaces de primer nivel
 # dejaria una imagen con dependencias rotas.
 #
-# Seguridad de datos: la imagen NO contiene .env, logs, el volcado de datos ni
+# Seguridad de datos: la imagen NO contiene .env, logs, archivos de datos ni
 # secretos (ver .dockerignore). Toda la configuracion entra por variables de
 # entorno en tiempo de ejecucion.
 

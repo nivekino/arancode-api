@@ -19,8 +19,8 @@ import * as bcrypt from 'bcrypt';
  *   B2  El ciclo completo de sesion de better-auth: alta de cookie, peticion
  *       autenticada, cierre. Que `iat < lastToken` rechace en un mock no prueba
  *       que una cookie real sirva.
- *   B3  El hash bcrypt heredado del volcado (`$2y$`) contra el login real. Es la
- *       prueba que dice si los 8 usuarios migrados pueden entrar.
+ *   B3  El hash bcrypt con prefijo `$2y$` contra el login real. Es la prueba que
+ *       dice si los 8 usuarios existentes pueden entrar.
  *   B5  El envoltorio estandar y el 401 de los guards en la cadena real de
  *       Express, con el interceptor y el filtro globales puestos.
  *   B6  La autorizacion por rol: un cliente NO puede escribir.
@@ -83,12 +83,13 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
   });
 
   /**
-   * Crea el usuario de prueba escribiendo el hash bcrypt DIRECTAMENTE, con el
-   * prefijo `$2y$` de PHP.
+   * Crea el usuario de prueba escribiendo el hash bcrypt DIRECTAMENTE, con
+   * prefijo `$2y$`.
    *
-   * Es la parte que hace que esta suite pruebe la migracion y no solo la
-   * libreria: si se creara el usuario por el handler de better-auth, el hash
-   * seria el que la libreria genera y el caso B3 no probaria nada.
+   * Es la parte que hace que esta suite pruebe los hashes que ya existen en la
+   * base y no solo la libreria: si el usuario se creara por el handler de
+   * better-auth, el hash seria el que la libreria genera y el caso B3 no
+   * probaria nada.
    */
   async function sembrar(): Promise<void> {
     await limpiar();
@@ -125,7 +126,7 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
 
   async function limpiar(): Promise<void> {
     // Criterios explicitos y acotados al prefijo. Un DELETE sin WHERE sobre una
-    // base con los 11,306 aranceles migrados seria irreversible.
+    // base con los 11,306 aranceles reales seria irreversible.
     await dataSource.query('DELETE FROM searches WHERE term LIKE $1', [`${PREFIJO}%`]);
     await dataSource.query('DELETE FROM tariffs WHERE code = $1', [CODIGO_ARANCEL]);
     await dataSource.query('DELETE FROM auth_user WHERE id LIKE $1', [`${PREFIJO}%`]);
@@ -193,14 +194,14 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
     });
   });
 
-  describe('B3 - hash bcrypt heredado del volcado', () => {
+  describe('B3 - hash bcrypt con prefijo 2y', () => {
     /**
-     * El caso que decide si la migracion sirve: el usuario tiene un hash con
-     * prefijo `$2y$` escrito directo en la base, como los 8 del volcado. Si
-     * `emailAndPassword.password.verify` de auth.config.ts se quitara, este login
-     * fallaria con "contraseña incorrecta" — no con un error.
+     * El caso que decide si los 8 usuarios existentes pueden entrar: el usuario
+     * tiene un hash con prefijo `$2y$` escrito directo en la base, como los
+     * suyos. Si `emailAndPassword.password.verify` de auth.config.ts se quitara,
+     * este login fallaria con "contraseña incorrecta" — no con un error.
      */
-    it('un usuario con hash $2y$ de PHP puede iniciar sesion', async () => {
+    it('un usuario con hash $2y$ puede iniciar sesion', async () => {
       const respuesta = await request(servidor)
         .post('/api/auth/sign-in/email')
         .send({ email: CORREO, password: CLAVE });
@@ -245,9 +246,9 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
 
   describe('B6 - autorizacion por rol', () => {
     /**
-     * Es la brecha del origen: el filtro `jwt` solo comprobaba que la sesion
-     * existiera, y cualquier usuario autenticado podia dar de alta aranceles o
-     * subir un Excel que reescribe la tabla.
+     * Comprobar la sesion NO es comprobar el rol. Sin la segunda, cualquier
+     * usuario autenticado puede dar de alta aranceles o subir un Excel que
+     * reescribe la tabla.
      */
     it('un cliente autenticado NO puede dar de alta un arancel', async () => {
       const cookie = await iniciarSesion(`cliente-${CORREO}`);

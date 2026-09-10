@@ -7,7 +7,7 @@
 #
 # Reglas:
 # - Es una base de prueba que nace vacia y muere con `down -v` (tmpfs). ⚠️ NUNCA se apunta el
-#   Nivel B a una base con los 11,306 aranceles migrados: la suite hace DELETE acotados por
+#   Nivel B a una base con los 11,306 aranceles reales: la suite hace DELETE acotados por
 #   prefijo, pero el riesgo no vale la conveniencia.
 # - Los valores por omision de abajo son SOLO para este contenedor local. No son secretos
 #   reales y no deben reutilizarse en ningun entorno con datos.
@@ -42,7 +42,7 @@ services:
     # afirmaba ese 401 y habria fallado en el primer push.
     #
     # Solo el DDL, nunca los datos: `sql/salida/` trae los correos y los hashes
-    # reales del volcado. Los dos archivos son idempotentes, asi que volver a
+    # reales de las personas. Los dos archivos son idempotentes, asi que volver a
     # aplicarlos con `pnpm run db:cargar` no molesta.
     volumes:
       - ./sql/001-esquema.sql:/docker-entrypoint-initdb.d/001-esquema.sql:ro

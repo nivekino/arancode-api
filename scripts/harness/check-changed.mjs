@@ -84,7 +84,7 @@ if (/(^|\/)feature_list\.json$/.test(normalized)) {
   );
 }
 
-// --- Caso 1: codigo TypeScript o scripts del harness / de migracion ---------
+// --- Caso 1: codigo TypeScript o scripts .mjs del repositorio ---------------
 const esTs = normalized.endsWith('.ts') && /(^|\/)(src|test)\//.test(normalized);
 const esMjs = normalized.endsWith('.mjs') && /(^|\/)scripts\//.test(normalized);
 if (esTs || esMjs) {

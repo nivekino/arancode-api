@@ -24,9 +24,9 @@ export interface ErrorDeValidacion {
  * funcionando por accidente. Lo que ese paquete aporta y aqui se necesita son
  * treinta lineas.
  *
- * Sustituye a `$this->validate($rules, $messages)` de CodeIgniter, que se
- * llamaba dentro de cada metodo del controlador — y cuando alguien lo olvidaba,
- * el metodo seguia corriendo con datos sin validar.
+ * Es un pipe y no una llamada dentro de cada metodo del controlador a proposito:
+ * una validacion que hay que acordarse de invocar es una validacion que algun dia
+ * se olvida, y el metodo sigue corriendo con datos sin validar.
  *
  * Se usa por endpoint (`@UsePipes(new ZodValidationPipe(esquema))`) y no como
  * pipe global, porque el esquema depende del DTO de cada ruta.

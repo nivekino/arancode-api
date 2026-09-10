@@ -14,11 +14,11 @@ import { Tariff } from './tariff.entity';
  * Sinonimo: termino comercial con el que la gente busca un arancel
  * ("Cafe molido sin descafeinar" -> 0901.21.00). Es el corazon de la busqueda.
  *
- * Dos cambios respecto al origen, los dos con consecuencia visible:
+ * Dos restricciones deliberadas, las dos con consecuencia visible:
  *  - `tariff_id` pasa a NOT NULL. Un sinonimo sin arancel es una fila que la
  *    busqueda encuentra y no puede resolver.
- *  - UNIQUE (tariff_id, description). El origen permitia el mismo termino
- *    repetido en el mismo arancel, y la migracion encontro 215 filas asi.
+ *  - UNIQUE (tariff_id, description). Sin esta restriccion el mismo termino se
+ *    repite en el mismo arancel: en los datos reales habia 215 filas asi.
  */
 @Entity({ name: 'synonyms' })
 @Unique('uq_synonyms_tariff_desc', ['tariffId', 'description'])

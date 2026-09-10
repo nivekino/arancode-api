@@ -45,7 +45,7 @@ las seis son justo donde está el riesgo:
 
 | Qué | Por qué el Nivel A no lo alcanza |
 |---|---|
-| **El hash bcrypt heredado del volcado** | Los specs prueban que `normalizarPrefijoBcrypt` transforma la cadena y que bcrypt verifica el resultado. No prueban que **better-auth** llame a ese `verify` en su flujo de login real: eso depende de una opción de configuración que un refactor puede quitar sin romper ningún test. Es la prueba que dice si los 8 usuarios migrados pueden entrar. |
+| **El hash bcrypt con prefijo `2y`** | Los specs prueban que `normalizarPrefijoBcrypt` transforma la cadena y que bcrypt verifica el resultado. No prueban que **better-auth** llame a ese `verify` en su flujo de login real: eso depende de una opción de configuración que un refactor puede quitar sin romper ningún test. Es la prueba que dice si los 8 usuarios existentes pueden entrar. |
 | **El ciclo de sesión completo** | La cookie, su renovación y su invalidación al cerrar sesión las maneja better-auth con su propio pool. Un mock de `getSession` no prueba que una cookie real sirva ni que deje de servir. |
 | **Las columnas de better-auth** | La librería arma su SQL sola. Un `"emailVerified"` renombrado compila, pasa los 202 tests y **rompe el login**. Solo lo ve una consulta contra la base. |
 | **El esquema y los índices** | `arancode_normalizar` y los índices GIN de trigramas los define el SQL, no las entidades. Si la función falta, la búsqueda devuelve resultados correctos con un recorrido completo de tabla — o ninguno. Ningún test unitario lo nota. |
@@ -65,7 +65,7 @@ docker compose --profile app down -v                 # apaga y borra todo
 La suite **siembra y borra sus propios datos** con el prefijo `e2e-arancode`, así que es determinista y
 no depende de datos previos. La base de `compose.yaml` vive en **tmpfs** y muere con `down -v`.
 
-⚠️ **Nunca se apunta el Nivel B a una base con los datos migrados.** La suite hace `DELETE` acotados por
+⚠️ **Nunca se apunta el Nivel B a una base con los datos reales.** La suite hace `DELETE` acotados por
 prefijo, pero el riesgo no vale la conveniencia: la base desechable nace vacía por construcción.
 
 **Cómo se declara:** en `progress/impl_<name>.md`, sección *Prueba Nivel B* — qué caso, qué comando,
@@ -78,7 +78,7 @@ reviewer no aprueba**, aunque el Nivel A esté en verde.
 
 | Check | Qué valida | Nivel |
 |---|---|---|
-| **1 — archivos base** | Existen los 27 archivos del andamiaje (harness + toolchain + `sql/001-esquema.sql` + el script de migración). Si falta uno, el gate no puede garantizar lo que promete. | `ERR` |
+| **1 — archivos base** | Existen los 27 archivos del andamiaje (harness + toolchain + `sql/001-esquema.sql` + `scripts/db/cargar.mjs`). Si falta uno, el gate no puede garantizar lo que promete. | `ERR` |
 | **1b — toolset de subagentes** | Frontmatter de cada agente: prohíbe `Bash` (aquí el shell se llama `PowerShell`), exige los tools que el flujo de cada rol necesita, y **prohíbe** los que su rol no debe tener (`Edit` en `planner`, `reviewer` y `leader`). **La verificación más importante del harness: protege la capacidad de verificar.** | `ERR` |
 | **2 — versión de Node** | Piso **24 LTS**. Por debajo → `ERR`: el toolchain declarado no soporta esa versión y nada de lo que reporte el gate es confiable. Parche menor al de `.nvmrc` → advertencia de **entorno** (no cuenta para el baseline). | `ERR` / `WARN` |
 | **3 — `feature_list.json`** | Estados válidos, **una sola feature activa**, `red_modo` válido, y **reporta el conteo** por estado. | `ERR` |
@@ -121,7 +121,7 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 
 ## 4. Línea base vigente
 
-**Medida el 2026-09-10**, al cerrar la migración base (feature #1), corriendo
+**Medida el 2026-09-10**, al cerrar la base del producto (feature #1), corriendo
 `pnpm run harness:verify` sobre el repo limpio.
 
 | | |
@@ -137,7 +137,7 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 
 | Fecha | Cobertura medida (líneas/sentencias/funciones/ramas) | Piso resultante | Motivo |
 |---|---|---|---|
-| 2026-09-10 | 84.42 / 83.67 / 75 / 66.23 | 80 / 80 / 71 / 62 | Migración base desde AranCode (feature #1) |
+| 2026-09-10 | 84.42 / 83.67 / 75 / 66.23 | 80 / 80 / 71 / 62 | Base del producto (feature #1) |
 
 ### Qué queda sin cubrir, y por qué
 
@@ -168,15 +168,15 @@ se registra cada verificación que se **rompió a propósito** para confirmar qu
 | Qué se rompió | Qué debía pasar | Qué pasó | Fecha |
 |---|---|---|---|
 | `CORS_ORIGINS=localhost:5173` (sin `http://`) | Fallo al arrancar | **No falló**: `z.url()` acepta `localhost:5173` como URL válida (esquema `localhost:`, ruta opaca `5173`). Se endureció a `z.url({ protocol: /^https?$/, hostname: /.+/ })` y la prueba pasó a rojo→verde. | 2026-09-10 |
-| Comparar un hash `2y` de PHP con `bcrypt.compare` sin normalizar el prefijo | Rechazo con la contraseña correcta | Confirmado: devuelve `false`, **no lanza**. Es la prueba negativa que justifica `normalizarPrefijoBcrypt`; quedó como caso permanente en `auth.config.spec.ts`. | 2026-09-10 |
+| Comparar un hash con prefijo `2y` con `bcrypt.compare` sin normalizar | Rechazo con la contraseña correcta | Confirmado: devuelve `false`, **no lanza**. Es la prueba negativa que justifica `normalizarPrefijoBcrypt`; quedó como caso permanente en `auth.config.spec.ts`. | 2026-09-10 |
 | `PIÑA` por `normalizarTermino` | Se esperaba `piña` | Devuelve `pina`: el rango U+0300–U+036F también borra la tilde de la ñ. **Y es correcto**: el `unaccent` de PostgreSQL hace lo mismo, así que los dos lados coinciden — que es el único requisito. La prueba se corrigió para fijar el comportamiento real. | 2026-09-10 |
 | `n as TariffLevel` en un bucle aritmético, con `eslint --fix` | El fix no debía tocar código necesario | **Lo borró** (`no-unnecessary-type-assertion`) y dejó el archivo sin compilar. Como el hook `PostToolUse` corre `--fix` en cada guardado, el tooling reintroducía el defecto. Se reescribió el bucle sobre una lista explícita de niveles. | 2026-09-10 |
-| Pegar un hash bcrypt real del volcado en un spec | — | Se detectó al escribir la prueba: es la credencial de una persona y quedaría en el historial de git. El fixture se genera en cada corrida. | 2026-09-10 |
+| Pegar un hash bcrypt real de la base en un spec | — | Se detectó al escribir la prueba: es la credencial de una persona y quedaría en el historial de git. El fixture se genera en cada corrida. | 2026-09-10 |
 | **Primera ejecución del Nivel B** contra PostgreSQL real | Que pasara: el esquema estaba verificado por tipos | **Falló en `sql/002`**: `text search dictionary "unaccent" does not exist ... during inlining`. `CREATE INDEX` evalúa la expresión con el `search_path` reducido a `pg_catalog` (protección contra secuestro de `search_path`), así que `'unaccent'::regdictionary` sin calificar no resuelve — pese a que `SELECT arancode_normalizar('PIÑA')` sí funciona en una sesión normal. Se calificó a `public.unaccent` y se fijó `WITH SCHEMA public` en las extensiones. | 2026-09-10 |
 | **Primera ejecución del Nivel B**, segundo intento | Que pasara | **Falló al cargar la suite**: `Cannot find module 'express'`. Es una dependencia **fantasma** — `express` se usa en `main.ts` (`express.json()`) y en cinco archivos más, pero solo estaba declarada como `@types/express`; resolvía por el `node_modules` plano de npm. El `node_modules` aislado de pnpm dejó de resolverla, y el mismo fallo habría ocurrido al arrancar `dist/main.js`. Se declaró `express: ^5.2.1`. | 2026-09-10 |
 | `pnpm.overrides` movido a `package.json` (donde estaba con npm) | Que los overrides siguieran aplicándose | **Dejaron de aplicarse en silencio**: pnpm 12 ya no lee el campo `pnpm` de `package.json`, solo advierte. La auditoría habría vuelto a 8 avisos con la instalación en verde. Viven en `pnpm-workspace.yaml`; verificado con `pnpm why multer` → 2.3.0. | 2026-09-10 |
 | El **pool de better-auth**, buscando quien lo cierra | Que alguien lo cerrara | **Nadie**: vivía dentro de `crearAuth()` y no había referencia. La suite e2e terminaba con *"Jest did not exit one second after the test run"* — el mismo defecto visto desde las pruebas. En un contenedor, `docker stop` dejaba conexiones colgadas hasta que expiran. Ahora es el proveedor `AUTH_POOL`, `AuthModule` lo cierra en `onModuleDestroy`, y `main.ts` llama a `enableShutdownHooks()` para que corra también con una señal del sistema. | 2026-09-10 |
-| **Construir la imagen** con el `Dockerfile` migrado a pnpm | Que construyera | **`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`** sobre `catalogs`: no copiaba `pnpm-workspace.yaml`, donde viven los `overrides` y el `catalog` al que apunta `"typescript": "catalog:"`. Se agregó al `COPY`. | 2026-09-10 |
+| **Construir la imagen** con el `Dockerfile` sobre pnpm | Que construyera | **`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`** sobre `catalogs`: no copiaba `pnpm-workspace.yaml`, donde viven los `overrides` y el `catalog` al que apunta `"typescript": "catalog:"`. Se agregó al `COPY`. | 2026-09-10 |
 | **El smoke de `compose --profile app`**, el mismo que afirma CI | 401 en un endpoint protegido sin sesión | **500 `Database schema mismatch`**: la base de `compose` usa tmpfs y nadie le aplicaba el esquema. El healthcheck solo comprueba que se pueda **consultar**, no que existan las tablas, así que los dos contenedores se veían *healthy* con la base vacía — y el job `docker-smoke` habría fallado en el primer push. El DDL se monta ahora en `/docker-entrypoint-initdb.d`. | 2026-09-10 |
 
 ---

@@ -28,7 +28,7 @@ Actúa como el agente [`leader`](../agents/leader.md) limitado a su paso de dise
    - la **batería de tests propuesta** y su **`red_modo`** (es lo que aprobará en la puerta humana del
      ciclo; si es `caracterizacion`, qué mutación demostrará el rojo);
    - los **acoplamientos detectados** (invalidación de JWT, `ValidationPipe` con
-     `forbidNonWhitelisted`, doble envoltura del interceptor, `synchronize` sin migraciones, la entidad
+     `forbidNonWhitelisted`, doble envoltura del interceptor, `synchronize` contra un esquema propio, la entidad
      que no debe salir por la API, datos sensibles en logs, criterios vacíos en TypeORM 1.x);
    - la **alternativa descartada** y por qué;
    - las **preguntas abiertas / PENDIENTES** que requieren decisión de negocio o de plataforma.

@@ -43,7 +43,7 @@ import { UsersModule } from './users/users.module';
          *  2. Con `synchronize` activo, TypeORM compararia sus entidades contra
          *     ese esquema y "corregiria" las diferencias: renombraria columnas
          *     camelCase de better-auth y **borraria** las que no reconoce. Sobre
-         *     una base con los 11,306 aranceles migrados, eso es perdida de
+         *     una base con los 11,306 aranceles cargados, eso es perdida de
          *     datos en desarrollo, en silencio, al arrancar.
          *
          * Un cambio de esquema se hace editando sql/001-esquema.sql y

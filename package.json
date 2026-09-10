@@ -1,6 +1,6 @@
 {
   "name": "arancode-api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "API de consulta y administracion del arancel: capitulos, partidas, subpartidas y aranceles con sus sinonimos. NestJS 12 + TypeORM/PostgreSQL.",
   "private": true,
   "license": "MIT",

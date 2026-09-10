@@ -3,34 +3,21 @@ import { TariffLevel } from './enums/tariff-level.enum';
 /**
  * Reglas del codigo arancelario: nivel, formato y cadena de ancestros.
  *
- * Porta cuatro funciones del `app/Helpers/utils_helper.php` del origen
- * (`identifyLevel`, `formatCodeByLevel`, `getParentCodes`, `getCodeUpToLevel`) y
- * **descarta una quinta**, `get_parent_id_by_code`, que era una segunda
- * implementacion del mismo calculo y no coincidia con la primera. Dos detalles
- * medidos, no supuestos:
+ * Este archivo es la UNICA fuente de verdad del calculo, y esa unicidad es la
+ * decision principal: nivel, formato y ancestros salen del mismo sitio. Con dos
+ * implementaciones del mismo calculo basta que una tenga un rango solapado
+ * (`\d{1,2}` contra `\d{2,4}`) o un cuantificador invalido para que el alta de un
+ * arancel quede sin padre y desaparezca del arbol, sin que nada falle.
  *
- *   1. Su tabla de niveles usaba `/^\d{2,4}$/` para el nivel 2, que se solapa con
- *      el nivel 1 (`/^\d{1,2}$/`): un codigo de 2 digitos casaba con los dos y el
- *      resultado dependia del orden de los `elseif`.
- *   2. Su nivel 5 usaba `/^\d{9,10,11}$/`. Ese cuantificador **no es valido** en
- *      PCRE, asi que la rama nunca se cumplia: `get_parent_id_by_code` era
- *      incapaz de encontrar el padre de un arancel de nivel 5 — el 70% de la
- *      tabla. El alta de un arancel de nivel 5 quedaba sin padre y desaparecia
- *      del arbol.
- *
- * Ademas armaba candidatos de padre sin puntos (`'0101'` para el nivel 2, cuando
- * lo almacenado es `'01.01'`), asi que aun con la expresion corregida no habria
- * encontrado nada.
- *
- * Este archivo es la UNICA fuente de verdad del calculo. Las reglas de abajo se
- * verificaron contra los 11,306 aranceles del volcado: 11,048 de las 11,207
- * relaciones padre-hijo se deducen exactamente del codigo del hijo (las 158
- * restantes son un artefacto heredado descrito en docs/00-analisis-origen.md).
+ * Las reglas de abajo estan verificadas contra los 11,306 aranceles reales:
+ * 11,048 de las 11,207 relaciones padre-hijo se deducen exactamente del codigo
+ * del hijo. Las 158 restantes son datos capturados de forma irregular, no un
+ * error del calculo.
  */
 
 /**
  * Cuantos digitos tiene el codigo de cada nivel, y por donde se parte al
- * formatearlo. Verificado contra el volcado:
+ * formatearlo. Verificado contra los datos reales:
  *
  *   nivel 1  Capitulo     2 digitos      `01`                (99 filas)
  *   nivel 2  Partida      3 o 4          `01.01`             (1,022)
@@ -38,8 +25,8 @@ import { TariffLevel } from './enums/tariff-level.enum';
  *   nivel 4  Arancel      7 u 8          `0101.21.00`        (299)
  *   nivel 5  Arancel      9 a 11         `0101.21.00.000`    (7,936)
  *
- * Los rangos con dos longitudes no son un descuido del origen: hay codigos con
- * el ultimo tramo de un solo digito (`0101.2`) y se conservan tal cual.
+ * Los rangos con dos longitudes no son un descuido: hay codigos reales con el
+ * ultimo tramo de un solo digito (`0101.2`) y se conservan tal cual.
  */
 const RANGOS: readonly { nivel: TariffLevel; min: number; max: number }[] = [
   { nivel: TariffLevel.Capitulo, min: 1, max: 2 },
@@ -141,8 +128,8 @@ export function normalizarCodigo(code: string): { code: string; level: TariffLev
  * El orden es lo que importa: el arbol del arancel NO es completo — hay
  * aranceles de nivel 5 cuyo nivel 4 no existe como fila. Por eso el padre se
  * busca probando candidatos en orden y quedandose con el primero que exista, y
- * por eso en el volcado hay relaciones n1 -> n5 (209 casos) y n2 -> n5 (4,745):
- * no son datos corruptos, son niveles intermedios que nunca se capturaron.
+ * por eso hay relaciones n1 -> n5 (209 casos) y n2 -> n5 (4,745): no son datos
+ * corruptos, son niveles intermedios que nunca se capturaron.
  *
  * Un `Set` de por medio elimina duplicados: un codigo de nivel 2 de 3 digitos
  * (`01.1`) produce el mismo candidato de nivel 1 una sola vez.
@@ -186,12 +173,13 @@ export function codigoHastaNivel(code: string, nivel: TariffLevel): string {
 /**
  * Prefijo con el que se buscan los DESCENDIENTES de un codigo.
  *
- * El origen lo armaba en linea dentro de `TariffsController::add`, con una cadena
- * de `if` por nivel que repetia cuatro veces `$formattedCode . '.'`, y en el
- * nivel 1 usaba el codigo SIN punto (`'34'` para encontrar `'3401'`) — lo que
- * tambien casaba con `'34.01'` y con cualquier otro codigo que empezara con 34.
+ * Vive en un solo lugar y compara sobre los DIGITOS, no sobre el texto con
+ * puntos. Armar el prefijo con el texto formateado obliga a una rama por nivel y,
+ * en el nivel 1, a comparar con el codigo sin punto (`'34'` para encontrar
+ * `'3401'`) — lo que casa tambien con `'34.01'` y con cualquier codigo que empiece
+ * con 34.
  *
- * Aqui es un solo lugar: los descendientes de `01` son los que empiezan con
+ * Los descendientes de `01` son los que empiezan con
  * `01.` o con `0101` — es decir, la comparacion la hace quien consulta sobre los
  * DIGITOS, no sobre el texto con puntos. Devolver los digitos evita el problema
  * de raiz.

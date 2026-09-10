@@ -70,11 +70,10 @@ describe('HttpExceptionFilter', () => {
   });
 
   /**
-   * El origen validaba la unicidad del codigo en el controlador con
-   * `is_unique[tariffs.code]`, que hace un SELECT antes del INSERT: dos altas
-   * simultaneas pasaban las dos validaciones y una reventaba con un 500. Esta
-   * prueba fija que la violacion de la restriccion se traduce a un 409 con un
-   * mensaje que el usuario puede entender.
+   * La unicidad del codigo la impone la base, no una comprobacion previa: con un
+   * SELECT antes del INSERT, dos altas simultaneas pasan las dos validaciones y
+   * una revienta con un 500. Esta prueba fija que la violacion de la restriccion
+   * se traduce a un 409 con un mensaje que el usuario puede entender.
    */
   it('traduce la violacion de uq_tariffs_code a un 409 con mensaje de negocio', () => {
     const { host, json } = crearHost();

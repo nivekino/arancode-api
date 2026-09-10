@@ -14,9 +14,7 @@ import { TariffLevel } from '../enums/tariff-level.enum';
 import { Synonym } from './synonym.entity';
 
 /**
- * Arancel. Porta la tabla `tariffs` del origen con los nombres normalizados
- * (`id_tariff` -> `id`, `id_whodidit` -> `created_by`, `status_id` -> `is_active`).
- * El mapeo completo esta en docs/01-plan-migracion.md seccion 3.
+ * Arancel.
  *
  * Arbol auto-referencial de 5 niveles. `parent` NO es necesariamente el nivel
  * inmediato anterior: el arbol tiene huecos y un nivel 5 puede colgar

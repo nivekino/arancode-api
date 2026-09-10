@@ -13,10 +13,9 @@ const TEST = 'test';
  * Configuracion de winston: consola coloreada, rotacion diaria de un archivo de
  * errores y otro de aplicacion, nivel segun NODE_ENV.
  *
- * Equivale a `writable/logs/log-YYYY-MM-DD.log` de CodeIgniter, con dos
- * diferencias que importan: el archivo rota por tamaño ademas de por fecha (el
- * origen crecia sin limite) y los errores van a su propio archivo, para que un
- * 500 no se pierda entre miles de lineas de nivel debug.
+ * Dos detalles que importan: el archivo rota por tamaño ademas de por fecha, de
+ * modo que no crece sin limite, y los errores van a su propio archivo, para que
+ * un 500 no se pierda entre miles de lineas de nivel debug.
  *
  * Seguridad de datos: nunca se registran contraseñas, AUTH_SECRET ni cadenas de
  * conexion. Los formatters solo serializan los metadatos que se les pasan, y

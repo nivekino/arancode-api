@@ -4,10 +4,10 @@ import type { RequestAutenticado, UsuarioAutenticado } from '../guards/session.g
 /**
  * Extrae el usuario autenticado del request.
  *
- * Sustituye a la funcion global `auth()` del `utils_helper.php` del origen, que
- * llamaba a `service('request')` para alcanzar el request desde cualquier parte
- * del codigo — incluidos los modelos — y hacia una consulta a la base cada vez
- * que se invocaba.
+ * El usuario se toma del request, que ya lo trae resuelto: no se consulta la
+ * base aqui. Un helper global que alcanzara el request desde cualquier parte del
+ * codigo costaria una consulta por invocacion y volveria imposible saber, leyendo
+ * una firma, si un metodo depende o no del usuario.
  *
  * Exige `SessionGuard` antes en la cadena. Sin el, `request.usuario` es
  * `undefined` y el controlador recibe undefined donde su firma dice

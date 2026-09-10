@@ -22,8 +22,8 @@ export interface WinstonLike {
  * declarado es `@nestjs/common ^5..^11` y este repo corre NestJS 12. La
  * configuración de transports, niveles y rotación vive en `winston.config.ts`.
  *
- * Sustituye a `log_message()` de CodeIgniter, que el origen llamaba desde los
- * modelos con el mensaje ya interpolado y sin nivel estructurado.
+ * El log se emite con nivel estructurado y contexto, no con el mensaje ya
+ * interpolado: es lo que permite filtrar por nivel y por modulo en disco.
  *
  * Seguridad de datos: winston escribe a archivo rotado (queda en disco). Este
  * servicio NUNCA serializa un objeto arbitrario al log: solo adjunta como

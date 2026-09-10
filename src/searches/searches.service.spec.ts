@@ -73,10 +73,9 @@ describe('SearchesService', () => {
     });
 
     /**
-     * `results` no existia en el esquema del origen: la bitacora guardaba el
-     * termino y nada mas, asi que era imposible saber cuales busquedas no
-     * encontraron nada — que es justo el dato que dice que sinonimo falta
-     * capturar.
+     * Sin la columna `results` la bitacora guarda el termino y nada mas, y es
+     * imposible saber cuales busquedas no encontraron nada — que es justo el
+     * dato que dice que sinonimo falta capturar.
      */
     it('guarda un 0 en resultados cuando la busqueda no encontro nada', async () => {
       await servicio.registrar({

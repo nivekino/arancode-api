@@ -2,9 +2,9 @@ import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeor
 import { SearchScope } from '../search-scope.enum';
 
 /**
- * Bitacora de busquedas. Porta la tabla `searches` del origen.
+ * Bitacora de busquedas.
  *
- * `results` no existia: es el dato que convierte la bitacora en informacion. Una
+ * `results` es el dato que convierte la bitacora en informacion. Una
  * busqueda con 0 resultados es un sinonimo que hace falta capturar, y sin la
  * columna esa informacion no se puede recuperar despues.
  */

@@ -47,11 +47,10 @@ import { TariffsService } from './tariffs.service';
  * Todos los endpoints piden sesion (`SessionGuard`); los que escriben piden
  * ademas rol de administrador (`@Roles(UserRole.Admin)` + `RolesGuard`).
  *
- * El origen NO tenia autorizacion: `app/Config/Routes.php` protegia el grupo
- * `api` con el filtro `jwt`, que solo comprobaba que la sesion existiera. El
- * `role` viajaba en el token y **nunca se consultaba**, asi que cualquier usuario
- * autenticado — incluidos los de rol Client — podia dar de alta aranceles y
- * subir un Excel que reescribe la tabla completa.
+ * Las dos comprobaciones son distintas y las dos hacen falta: comprobar que hay
+ * sesion NO es comprobar el rol. Sin `@Roles(Admin)` en los endpoints de
+ * escritura, cualquier usuario autenticado — incluidos los de rol Client — puede
+ * dar de alta aranceles y subir un Excel que reescribe la tabla completa.
  *
  * `@ApiBearerAuth` NO aparece aqui a proposito: la autenticacion es por COOKIE de
  * sesion (better-auth), no por cabecera Bearer. Declarar el esquema Bearer
@@ -91,8 +90,7 @@ export class TariffsController {
     summary: 'Busca aranceles por codigo, descripcion o sinonimo y registra la busqueda',
     description:
       'La busqueda ocurre en PostgreSQL, con indices de trigramas y sin distinguir acentos ni ' +
-      'mayusculas. En el origen ocurria en el navegador, sobre los 11,306 aranceles ya ' +
-      'descargados; este endpoint solo guardaba el termino en la bitacora.',
+      'mayusculas, y registra el termino junto con el numero de resultados.',
   })
   @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(respuestaBusquedaSchema) })
   buscar(
@@ -170,8 +168,7 @@ export class TariffsController {
     summary: 'Borra un arancel',
     description:
       'Sus sinonimos caen con el (CASCADE); sus aranceles hijos quedan sin padre, no borrados. ' +
-      'La respuesta dice cuantos de cada uno, porque borrar un capitulo deja aranceles sueltos. ' +
-      'Este endpoint no existia en el origen: el boton del front llamaba a una ruta no declarada.',
+      'La respuesta dice cuantos de cada uno, porque borrar un capitulo deja aranceles sueltos.',
   })
   @ApiResponse({ status: 200, description: 'Borrado, con el conteo de lo afectado' })
   @ApiResponse({ status: 404, description: 'Arancel no encontrado' })
@@ -240,9 +237,8 @@ export class TariffsController {
     summary: 'Importa sinonimos desde un archivo de Excel',
     description:
       'Cada renglon aporta un termino al arancel de su codigo (o al ancestro mas cercano que ' +
-      'exista). Escribe en la tabla de sinonimos: la rutina equivalente del origen los ' +
-      'insertaba como aranceles de nivel 5, que es de donde vienen las 158 relaciones ' +
-      'nivel 5 -> nivel 5 del volcado.',
+      'exista). Escribe en la tabla de sinonimos, nunca como aranceles de nivel 5: eso ultimo ' +
+      'es lo que produce relaciones nivel 5 -> nivel 5.',
   })
   @ApiBody({
     schema: {
@@ -263,9 +259,8 @@ export class TariffsController {
 /**
  * Validacion del archivo subido: tipo y tamaño, antes de leerlo.
  *
- * El tipo se comprueba por el MIME que declara el navegador, igual que el
- * `ext_in[file,csv,xlsx,xls]` del origen comprobaba la extension. Ninguno de los
- * dos prueba que el contenido sea un Excel — eso lo descubre `xlsx.load()`, que
+ * El tipo se comprueba por el MIME que declara el navegador. Eso NO prueba que
+ * el contenido sea un Excel — eso lo descubre `xlsx.load()`, que
  * responde 400 con un mensaje claro. La comprobacion de aqui sirve para rechazar
  * pronto lo que claramente no es un archivo de datos, no como control de
  * seguridad.

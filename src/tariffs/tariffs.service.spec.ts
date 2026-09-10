@@ -181,12 +181,11 @@ describe('TariffsService.listar', () => {
   });
 
   /**
-   * El origen leia `take` y `skip` de la peticion y NO los usaba: llamaba a
-   * `getTariffsWithSynonyms()` sin pasarlos, asi que cada peticion devolvia los
-   * 11,306 aranceles con sus sinonimos — unos 3 MB de JSON para pintar 99
-   * capitulos.
+   * Leer `take` y `skip` y no aplicarlos a la consulta devuelve los 11,306
+   * aranceles con sus sinonimos en cada peticion — unos 3 MB de JSON para pintar
+   * 99 capitulos — y ninguna prueba de forma lo detecta.
    */
-  it('aplica limit y offset a la consulta, que el origen ignoraba', async () => {
+  it('aplica limit y offset a la consulta', async () => {
     const { servicio, qbTariff } = crearServicio();
     qbTariff.getRawOne.mockResolvedValue({ n: '11306' });
 
@@ -276,10 +275,9 @@ describe('TariffsService.obtener', () => {
   });
 
   /**
-   * El origen tenia las dos variantes del N+1 en el mismo archivo:
-   * `getAllTariffs` consultaba sinonimos POR arancel (11,306 consultas) y
-   * `getTariffsWithSynonyms` hacia un LEFT JOIN que multiplicaba filas para
-   * reagruparlas en PHP. Esta prueba fija que los sinonimos de toda la pagina se
+   * Las dos variantes del N+1 que hay que evitar: una consulta de sinonimos POR
+   * arancel (11,306 consultas), o un LEFT JOIN que multiplica filas y obliga a
+   * reagrupar en memoria. Esta prueba fija que los sinonimos de toda la pagina se
    * traen en UNA consulta.
    */
   it('trae los sinonimos de varios aranceles con una sola consulta', async () => {
@@ -428,9 +426,8 @@ describe('TariffsService.agregarSinonimo', () => {
   });
 
   /**
-   * El origen validaba la existencia con `is_not_unique[tariffs.id_tariff]`, que
-   * devuelve un 400 de VALIDACION para un arancel inexistente: el front lo
-   * pintaba como "el campo es invalido" en vez de "ese arancel no existe".
+   * Un arancel inexistente es un 404, no un 400 de validacion: con lo segundo el
+   * front pinta "el campo es invalido" en vez de "ese arancel no existe".
    */
   it('lanza 404 y no un error de validacion cuando el arancel no existe', async () => {
     const { servicio, tariffs } = crearServicio();

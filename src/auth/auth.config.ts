@@ -6,52 +6,49 @@ import { UserRole } from '../users/enums/user-role.enum';
 import type { EnvironmentVariables } from '../config/env.validation';
 
 /**
- * Costo de bcrypt. El origen usaba `password_hash($pass, PASSWORD_DEFAULT)`, que
- * en PHP 8 es bcrypt con costo 10 — y es el costo con el que estan hechos los
- * hashes que trae la migracion.
+ * Costo de bcrypt. Es 10 porque con ese costo estan hechos los hashes que YA
+ * existen en la tabla de usuarios.
  *
- * Subirlo no rompe nada de lo migrado: bcrypt lee el costo del propio hash al
- * comparar, asi que los hashes viejos siguen verificando con 10 y los nuevos se
- * crean con el valor de aqui. Es una decision de negocio y vive en un solo lugar.
+ * Subirlo no deja fuera a nadie: bcrypt lee el costo del propio hash al
+ * comparar, asi que los hashes existentes siguen verificando con 10 y los nuevos
+ * se crean con el valor de aqui. Es una decision de negocio y vive en un solo
+ * lugar.
  */
 export const BCRYPT_SALT_ROUNDS = 10;
 
 /**
- * Duracion de la sesion. El origen tenia tres relojes distintos en
- * `Config\JWT` + `JwtAuthFilter`: `accessTTL` del token, `idleTimeout` de una
- * hora por inactividad, y un tope absoluto de 24 h (o 7 dias con "recuerdame").
- *
- * Aqui son dos, y los aplica better-auth:
+ * Duracion de la sesion. Son dos relojes y los aplica better-auth:
  *   - `expiresIn`: tope absoluto de la sesion.
- *   - `updateAge`: cada cuanto se renueva mientras se use. Es el equivalente
- *     funcional del `last_seen` que el origen escribia en CADA peticion — un
- *     UPDATE por request contra la tabla de sesiones.
+ *   - `updateAge`: cada cuanto se renueva mientras se use.
+ *
+ * `updateAge` renueva por ventanas y no en cada peticion a proposito: lo segundo
+ * seria un UPDATE contra la tabla de sesiones por cada request.
  */
 const SESION_EXPIRA_EN = 60 * 60 * 24 * 7; // 7 dias
 const SESION_SE_RENUEVA_CADA = 60 * 60 * 24; // 1 dia
 
 /**
- * Normaliza el prefijo de un hash bcrypt de PHP.
+ * Normaliza el prefijo de un hash bcrypt.
  *
- * PHP `password_hash` emite `$2y$`; la libreria `bcrypt` de Node emite y espera
- * `$2a$`/`$2b$`. Los tres son el MISMO algoritmo — `2y` existe solo por un
- * parche historico de PHP — pero `bcrypt.compare` de Node rechaza el prefijo que
- * no reconoce **devolviendo false, no lanzando**. Sin esta normalizacion los 8
- * usuarios migrados no pueden entrar y el sintoma es "contraseña incorrecta":
- * parece que olvidaron su clave.
+ * NO ES CODIGO MUERTO. En la tabla de usuarios hay hashes con prefijo `$2y$`,
+ * mientras que la libreria `bcrypt` de Node emite y espera `$2a$`/`$2b$`. Los
+ * tres prefijos son el MISMO algoritmo, pero `bcrypt.compare` rechaza el que no
+ * reconoce **devolviendo false, no lanzando**. Sin esta normalizacion, esos 8
+ * usuarios no pueden entrar y el sintoma es "contraseña incorrecta": parece que
+ * olvidaron su clave.
  *
- * Se aplica al comparar y no al migrar, ademas de al migrar, porque un hash `2y`
- * puede volver a entrar a la base por cualquier otra via (una recarga del
- * volcado, una restauracion parcial).
+ * Se aplica en cada comparacion, y no una sola vez sobre la base, porque un hash
+ * `2y` puede volver a entrar por cualquier otra via: una recarga de datos o una
+ * restauracion parcial.
  */
 export function normalizarPrefijoBcrypt(hash: string): string {
   return hash.startsWith('$2y$') ? `$2b$${hash.slice(4)}` : hash;
 }
 
 /**
- * Instancia de better-auth. Es el dueño de la autenticacion: sustituye a
- * `JwtService`, `AuthTokenModel`, `JwtAuthFilter`, `JwtAuthViewFilter`,
- * `GuestFilter` y la tabla `auth_tokens` del origen.
+ * Instancia de better-auth. Es el dueño de la autenticacion: emision y
+ * validacion de la sesion, hash de contraseñas y roles. No hay ninguna otra
+ * pieza que emita credenciales.
  *
  * Se construye con una funcion y no como una constante de modulo porque necesita
  * la configuracion validada: una constante se evaluaria al importar el archivo,
@@ -71,19 +68,17 @@ export function crearAuth(config: EnvironmentVariables, pool: Pool) {
     emailAndPassword: {
       enabled: true,
       /**
-       * Cerrado a proposito. El origen tenia un metodo `AuthController::register`
-       * pero **ninguna ruta que lo expusiera** (`app/Config/Routes.php` no
-       * declara `auth/register`): las cuentas se creaban a mano. Se conserva esa
-       * postura, y el alta pasa por el plugin `admin`, que exige rol de
-       * administrador.
+       * Cerrado a proposito: este producto no tiene registro publico. Las
+       * cuentas las crea un administrador, y el alta pasa por el plugin `admin`,
+       * que exige rol de administrador.
        *
        * Si esto se abre algun dia, hay que decidir antes que rol recibe quien se
        * registra: `role` es `input: false`, asi que hoy nadie puede pedir 'admin'.
        */
       disableSignUp: true,
       /**
-       * En false porque los 8 usuarios migrados no tienen correo verificable y no
-       * hay servicio de correo configurado. Con esto en true y sin
+       * En false porque los 8 usuarios existentes no tienen correo verificable y
+       * no hay servicio de correo configurado. Con esto en true y sin
        * `sendVerificationEmail`, nadie podria entrar y no habria forma de
        * arreglarlo desde la aplicacion.
        */
@@ -92,9 +87,9 @@ export function crearAuth(config: EnvironmentVariables, pool: Pool) {
       password: {
         hash: (password) => bcrypt.hash(password, BCRYPT_SALT_ROUNDS),
         /**
-         * bcrypt y no el scrypt por omision de better-auth: los hashes migrados
-         * son bcrypt de PHP. Con el scrypt por omision, los 8 usuarios del
-         * volcado quedan fuera del sistema.
+         * bcrypt y no el scrypt por omision de better-auth: los hashes que ya
+         * estan en la base son bcrypt. Con el scrypt por omision, los 8 usuarios
+         * existentes quedan fuera del sistema.
          */
         verify: ({ hash, password }) => bcrypt.compare(password, normalizarPrefijoBcrypt(hash)),
       },
@@ -110,11 +105,10 @@ export function crearAuth(config: EnvironmentVariables, pool: Pool) {
       modelName: 'auth_user',
       additionalFields: {
         /**
-         * El origen autenticaba por `username` (`AuthController::login` hacia
-         * `where('username', $username)`), no por correo. better-auth autentica
-         * por correo, asi que `username` se conserva como dato de identidad y de
-         * presentacion — es como los usuarios se reconocen — pero no es la
-         * credencial.
+         * La credencial es el correo, no el `username`: asi autentica
+         * better-auth. `username` se conserva como dato de identidad y de
+         * presentacion — es como los usuarios se reconocen entre ellos — pero no
+         * sirve para iniciar sesion.
          *
          * `input: false`: no se acepta del cliente. Lo asigna quien crea al
          * usuario, y asi nadie puede reclamar el `username` de otro al darse de
@@ -140,9 +134,9 @@ export function crearAuth(config: EnvironmentVariables, pool: Pool) {
        */
       admin({
         // El plugin usa 'user' por omision; en este dominio el rol no privilegiado
-        // se llama 'client' desde el origen (tabla `roles`), y el CHECK
-        // ck_auth_user_role de la base solo acepta 'admin' o 'client'. Dejar el
-        // valor por omision produciria un 23514 al crear un usuario.
+        // se llama 'client', y el CHECK ck_auth_user_role de la base solo acepta
+        // 'admin' o 'client'. Dejar el valor por omision produciria un 23514 al
+        // crear un usuario.
         defaultRole: UserRole.Client,
         adminRoles: [UserRole.Admin],
       }),

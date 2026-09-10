@@ -7,8 +7,8 @@ export const ROLES_METADATA = 'arancode:roles';
  * Restringe un endpoint a ciertos roles. Requiere `RolesGuard` (que a su vez
  * requiere `SessionGuard` antes, para que haya usuario que comprobar).
  *
- * El origen NO tenia autorizacion: `role_id` viajaba en el token y en ningun
- * punto se comprobaba. Cualquier usuario autenticado podia importar un archivo
- * de Excel que reescribe la tabla de aranceles.
+ * La autorizacion es OBLIGATORIA en los endpoints de escritura: sin ella,
+ * cualquier usuario autenticado podria importar un archivo de Excel que reescribe
+ * la tabla de aranceles completa.
  */
 export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_METADATA, roles);

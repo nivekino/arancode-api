@@ -87,8 +87,6 @@ const ARCHIVOS_BASE = [
   'AGENTS.MD',
   'CHECKPOINTS.MD',
   'feature_list.json',
-  'docs/00-analisis-origen.md',
-  'docs/01-plan-migracion.md',
   'docs/verifications.md',
   '.claude/agents/leader.md',
   '.claude/agents/planner.md',
@@ -98,7 +96,7 @@ const ARCHIVOS_BASE = [
   '.claude/commands/design.md',
   '.claude/settings.json',
   'scripts/harness/check-changed.mjs',
-  'scripts/migracion/mysql-a-postgres.mjs',
+  'scripts/db/cargar.mjs',
   'sql/001-esquema.sql',
   'progress/current.md',
   'progress/history.md',
@@ -991,7 +989,7 @@ if (SOLO_ESTRUCTURA) {
 // ===========================================================================
 addInfo(
   'Nivel B (NO lo prueba este script): comportamiento contra PostgreSQL real, el ciclo completo de ' +
-    'sesion de better-auth (alta de cookie, revocacion, hash bcrypt heredado del dump), la carga del ' +
+    'sesion de better-auth (alta de cookie, revocacion, hash bcrypt con prefijo 2y), la carga del ' +
     'esquema y de los 11,306 aranceles, la coherencia de la jerarquia parent_id/level, la importacion ' +
     'de Excel, y el contrato publicado en /api/docs. Se DECLARA en progress/impl_<name>.md; no se ' +
     'sustituye. Ver docs/verifications.md.',

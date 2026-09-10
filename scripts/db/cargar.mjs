@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
- * Carga el esquema y los datos convertidos en PostgreSQL, en el orden correcto.
+ * Aplica el esquema, los datos iniciales y los indices en PostgreSQL, en el orden
+ * correcto. Es el UNICO camino para cambiar el esquema: la aplicacion nunca
+ * modifica su propia base al arrancar (ver `synchronize: false` en app.module.ts).
  *
- *   pnpm run db:cargar                # esquema + datos + indices
+ *   pnpm run db:cargar                 # esquema + datos + indices
  *   pnpm run db:cargar -- --solo-esquema
- *   pnpm run db:cargar -- --sin-datos  # esquema + indices, sin los datos migrados
+ *   pnpm run db:cargar -- --sin-datos  # esquema + indices, base vacia
  *
  * Orden, y por que importa:
  *   1. sql/001-esquema.sql          tablas, llaves y restricciones
- *   2. sql/salida/003-datos.sql     datos (los genera pnpm run db:convertir)
+ *   2. sql/salida/003-datos.sql     datos iniciales (no versionado: trae datos reales)
  *   3. sql/002-indices-busqueda.sql indices GIN de trigramas
  *
  * Los indices van AL FINAL a proposito: construirlos antes obliga a PostgreSQL a
@@ -21,7 +23,7 @@
  * Seguridad de datos: la cadena de conexion se arma con las variables DB_* y
  * NUNCA se imprime (ni completa ni parcial). Los errores de PostgreSQL se
  * reportan con su mensaje, que puede citar un valor de la fila que fallo: eso va
- * a la consola de quien corre la migracion, no a un log en disco.
+ * a la consola de quien lo corre, no a un log en disco.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -55,16 +57,16 @@ const cfg = {
 
 // Se reporta a donde se conecta SIN la contraseña ni la cadena completa: quien
 // corre esto necesita confirmar que no le esta pegando a la base equivocada.
-console.log(`${C.cyan}== cargar-postgres.mjs ==${C.reset}`);
+console.log(`${C.cyan}== db:cargar ==${C.reset}`);
 console.log(`${C.gray}Destino: ${cfg.user}@${cfg.host}:${cfg.port}/${cfg.database}${C.reset}`);
 
 const archivos = [{ etiqueta: 'esquema', ruta: join(ROOT, 'sql', '001-esquema.sql') }];
 if (!SOLO_ESQUEMA) {
   if (!SIN_DATOS) {
     archivos.push({
-      etiqueta: 'datos migrados',
+      etiqueta: 'datos iniciales',
       ruta: join(ROOT, 'sql', 'salida', '003-datos.sql'),
-      requiereConvertir: true,
+      requiereDatos: true,
     });
   }
   archivos.push({
@@ -76,8 +78,11 @@ if (!SOLO_ESQUEMA) {
 for (const a of archivos) {
   if (!existsSync(a.ruta)) {
     fallo(`No existe ${a.ruta}`);
-    if (a.requiereConvertir) {
-      console.log(`${C.gray}Generalo antes con: pnpm run db:convertir${C.reset}`);
+    if (a.requiereDatos) {
+      console.log(
+        `${C.gray}Ese archivo NO se versiona porque trae datos reales. Pide una copia, o
+` + `levanta la base sin datos con: pnpm run db:cargar -- --sin-datos${C.reset}`,
+      );
     }
     process.exit(1);
   }

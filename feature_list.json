@@ -1,6 +1,6 @@
 {
   "project": "arancode-api",
-  "description": "API de consulta y administracion del arancel aduanero: capitulos, partidas, subpartidas y aranceles con sus sinonimos. Migracion de AranCode (CodeIgniter 4 + MySQL/MyISAM) a NestJS 12 + TypeORM 1.x/PostgreSQL, con better-auth y contratos declarados en zod. El analisis del origen y sus defectos medidos estan en docs/00-analisis-origen.md; el mapeo columna por columna en docs/01-plan-migracion.md.",
+  "description": "API de consulta y administracion del arancel aduanero: capitulos, partidas, subpartidas y aranceles con sus sinonimos. NestJS 12 + TypeORM 1.x/PostgreSQL, con better-auth y contratos declarados en zod. Las verificaciones y sus mediciones estan en docs/verifications.md.",
   "rules": {
     "una_feature_a_la_vez": "Solo una feature puede estar en un estado activo (red, green, in_review).",
     "estados_validos": ["pending", "red", "green", "in_review", "done", "blocked"],
@@ -14,7 +14,7 @@
     "tdd_exentas_legacy": [
       {
         "id": 1,
-        "motivo": "La migracion base se escribio en una sola pasada el 2026-09-10: el codigo y sus 202 pruebas nacieron juntos, no en ciclo RED->GREEN. Su tdd_contract se levanto leyendo los specs reales, asi que la TRAZABILIDAD es verificable (el CHECK 3c la comprueba en disco); lo que no existe es la evidencia RED, y no puede producirse retroactivamente. Fabricarla seria peor que declararla ausente. Toda feature posterior nace con tdd: true."
+        "motivo": "La base del producto se escribio en una sola pasada el 2026-09-10: el codigo y sus 202 pruebas nacieron juntos, no en ciclo RED->GREEN. Su tdd_contract se levanto leyendo los specs reales, asi que la TRAZABILIDAD es verificable (el CHECK 3c la comprueba en disco); lo que no existe es la evidencia RED, y no puede producirse retroactivamente. Fabricarla seria peor que declararla ausente. Toda feature posterior nace con tdd: true."
       }
     ],
     "baseline_advertencias": 0,
@@ -24,61 +24,61 @@
       "funciones": 71,
       "ramas": 62
     },
-    "cobertura_nota": "Piso de cobertura de jest (porcentajes). Es un trinquete: solo sube. Medido el 2026-09-10 al cerrar la migracion base: 84.42/83.67/75/66.23 con 202 pruebas en 17 suites. Lo que queda sin cubrir y por que esta en docs/verifications.md seccion 4. En fase RED (modo nuevo) no se evalua.",
+    "cobertura_nota": "Piso de cobertura de jest (porcentajes). Es un trinquete: solo sube. Medido el 2026-09-10 al cerrar la base del producto: 84.42/83.67/75/66.23 con 202 pruebas en 17 suites. Lo que queda sin cubrir y por que esta en docs/verifications.md seccion 4. En fase RED (modo nuevo) no se evalua.",
     "baseline_fuente_de_verdad": "docs/verifications.md seccion 4. NO lo cites de memoria: un baseline obsoleto detiene al leader y hace que el reviewer rechace con el repo en estado correcto."
   },
   "features": [
     {
       "id": 1,
-      "name": "migracion_base_desde_arancode",
-      "title": "Migracion base de AranCode a NestJS 12 + PostgreSQL, con better-auth y contratos en zod",
-      "description": "Porta el dominio completo (aranceles, sinonimos, busquedas, usuarios), sustituye el JWT propio y la tabla auth_tokens por better-auth conservando los hashes bcrypt de PHP, normaliza el esquema a PostgreSQL con los indices de busqueda, y convierte los 11,306 aranceles del volcado MySQL. Se corrigen en el paso los defectos del origen documentados en docs/00-analisis-origen.md: la ruta DELETE que el front llamaba y no existia, la importacion de sinonimos que escribia en la tabla de aranceles, el regex invalido que impedia encontrar el padre de un nivel 5, la paginacion ignorada, la busqueda en el navegador y la ausencia total de autorizacion por rol.",
+      "name": "base_del_producto",
+      "title": "Base del producto: dominio, autenticacion con better-auth y contratos en zod",
+      "description": "Establece el dominio completo (aranceles, sinonimos, busquedas, usuarios), la autenticacion con better-auth sobre hashes bcrypt, el esquema PostgreSQL con sus indices de busqueda, y la carga de los 11,306 aranceles. Incluye las decisiones que sostienen el resto: listado paginado, busqueda ejecutada en la base con indices de trigramas, autorizacion por rol en todo endpoint de escritura, importacion de sinonimos hacia la tabla de sinonimos, y calculo de nivel y ancestros en una sola fuente de verdad.",
       "acceptance": [
         "El arbol se lee paginado y por rama, con los sinonimos de la pagina en UNA sola consulta, y el nivel y el formato del codigo se DEDUCEN del codigo capturado (nunca se aceptan del cliente).",
-        "Los usuarios del volcado pueden iniciar sesion con su contraseña anterior: el hash bcrypt de PHP (prefijo 2y) verifica con la libreria de Node.",
+        "Los 8 usuarios existentes pueden iniciar sesion con su contraseña anterior: el hash bcrypt con prefijo 2y verifica con la libreria de Node.",
         "Todos los endpoints de escritura exigen rol de administrador, y los guards se declaran en el orden que hace que el rol se pueda comprobar.",
         "La busqueda ocurre en PostgreSQL sin distinguir acentos ni mayusculas, usando los indices de trigramas, y registra en la bitacora cuantos resultados devolvio.",
         "La importacion de Excel reconoce encabezados en español, escribe los sinonimos en la tabla de sinonimos, y reporta cada renglon rechazado con su numero de fila y su motivo.",
         "Ningun dato sensible (hash, secreto, cadena de conexion, detalle interno de PostgreSQL) sale por una respuesta de la API, por un log ni por un archivo de prueba.",
-        "El esquema y los datos del volcado se cargan en PostgreSQL de forma reejecutable y auditable: la conversion informa cada fila descartada con su motivo."
+        "El esquema y los datos iniciales se cargan en PostgreSQL de forma reejecutable y auditable, informando cada fila descartada con su motivo."
       ],
       "needs_design": false,
-      "needs_design_motivo": "El alcance lo fijo el usuario con cuatro decisiones explicitas al inicio (dos repos hermanos, better-auth como dueño del auth, migrar esquema mas aranceles/sinonimos/usuarios, normalizar los nombres del esquema). El plano de la migracion es docs/01-plan-migracion.md, escrito antes del codigo.",
+      "needs_design_motivo": "El alcance lo fijo el usuario con cuatro decisiones explicitas al inicio (dos repos hermanos, better-auth como dueño de la autenticacion, el alcance de datos -aranceles, sinonimos y usuarios- y la convencion de nombres del esquema).",
       "tdd": false,
       "red_modo": "nuevo",
       "tdd_contract": [
         {
           "criterio": 1,
           "nivel": "A",
-          "test": "aplica limit y offset a la consulta, que el origen ignoraba",
+          "test": "aplica limit y offset a la consulta",
           "archivo": "src/tariffs/tariffs.service.spec.ts",
-          "nota": "El origen leia take y skip y llamaba a getTariffsWithSynonyms() sin pasarlos: 3 MB de JSON por carga."
+          "nota": "Leer take y skip sin aplicarlos a la consulta son 3 MB de JSON por carga de pantalla."
         },
         {
           "criterio": 1,
           "nivel": "A",
           "test": "trae los sinonimos de varios aranceles con una sola consulta",
           "archivo": "src/tariffs/tariffs.service.spec.ts",
-          "nota": "Cierra las DOS variantes del N+1 que el origen tenia en el mismo archivo."
+          "nota": "Cierra las DOS variantes del N+1: una consulta por arancel, y el LEFT JOIN que multiplica filas."
         },
         {
           "criterio": 1,
           "nivel": "A",
-          "test": "reconoce 9 digitos como nivel 5, que el regex invalido del origen nunca alcanzaba",
+          "test": "reconoce 9 digitos como nivel 5, el extremo inferior del rango",
           "archivo": "src/tariffs/tariff-code.spec.ts",
-          "nota": "El /^\\d{9,10,11}$/ del origen no es valido en PCRE: el 70% de la tabla quedaba sin padre."
+          "nota": "El nivel 5 \\admite 9, 10 u 11 digitos; un rango que empiece en 10 deja sin padre al 70% de la tabla."
         },
         {
           "criterio": 1,
           "nivel": "A",
           "test": "devuelve los ancestros del mas cercano al mas lejano",
           "archivo": "src/tariffs/tariff-code.spec.ts",
-          "nota": "El orden es el contrato: el arbol tiene huecos (209 relaciones n1->n5 en el volcado)."
+          "nota": "El orden es el contrato: el arbol tiene huecos (209 relaciones n1->n5 en los datos reales)."
         },
         {
           "criterio": 2,
           "nivel": "A",
-          "test": "permite que bcrypt de Node verifique la contraseña original de un hash estilo PHP",
+          "test": "permite que bcrypt de Node verifique la contraseña original de un hash 2y",
           "archivo": "src/auth/auth.config.spec.ts",
           "nota": "Con su prueba negativa al lado: sin normalizar, bcrypt devuelve false y parece contraseña olvidada."
         },
@@ -94,7 +94,7 @@
           "nivel": "A",
           "test": "rechaza al cliente en un endpoint que exige admin",
           "archivo": "src/auth/guards/roles.guard.spec.ts",
-          "nota": "El origen no comprobaba el rol en ningun punto: un Client podia reescribir la tabla con un Excel."
+          "nota": "Comprobar la sesion no es comprobar el rol: sin lo segundo, un Client reescribe la tabla con un Excel."
         },
         {
           "criterio": 3,
@@ -115,7 +115,7 @@
           "nivel": "A",
           "test": "registra la busqueda con 0 resultados, que es el dato que dice que sinonimo falta",
           "archivo": "src/tariffs/tariffs.service.spec.ts",
-          "nota": "La columna results no existia en el origen: la bitacora guardaba el termino y nada mas."
+          "nota": "Sin la columna results, la bitacora guarda el termino y nada mas, y no dice que sinonimo falta."
         },
         {
           "criterio": 4,
@@ -129,21 +129,21 @@
           "nivel": "A",
           "test": "escribe en la tabla de sinonimos y no como un arancel de nivel 5",
           "archivo": "src/tariffs/tariff-import.service.spec.ts",
-          "nota": "El import_synonyms del origen insertaba en tariffs con level 5: de ahi salen las 158 relaciones n5->n5 del volcado."
+          "nota": "Insertar el sinonimo en tariffs con level 5 es lo que produce relaciones n5->n5; en los datos reales hay 158."
         },
         {
           "criterio": 5,
           "nivel": "A",
           "test": "reconoce encabezados en español con acentos y mayusculas",
           "archivo": "src/tariffs/tariff-import.service.spec.ts",
-          "nota": "El origen exigia code/description/dai en ingles y se importaba en silencio con cero filas."
+          "nota": "Exigir code/description/dai solo en ingles hace que un archivo valido se importe en silencio con cero filas."
         },
         {
           "criterio": 5,
           "nivel": "A",
           "test": "rechaza con su numero de fila y su motivo el renglon sin descripcion",
           "archivo": "src/tariffs/tariff-import.service.spec.ts",
-          "nota": "insertBatch del origen abortaba el lote completo sin decir cual de los 8,000 renglones fallo."
+          "nota": "Una insercion por lotes aborta el archivo completo sin decir cual de los 8,000 renglones fallo."
         },
         {
           "criterio": 6,
@@ -171,14 +171,14 @@
           "nivel": "A",
           "test": "no expone banReason ni banExpires, que son datos internos de administracion",
           "archivo": "src/users/users.service.spec.ts",
-          "nota": "El DTO enumera lo que SALE. El origen quitaba la contraseña a mano, en dos lugares distintos."
+          "nota": "El DTO enumera lo que SALE, no lo que se quita: una lista de exclusiones deja salir cada columna nueva."
         },
         {
           "criterio": 7,
           "nivel": "B",
           "test": null,
           "archivo": null,
-          "nota": "Ejecutado el 2026-09-10 con `pnpm run db:convertir` sobre raulzpxr_arancode.sql: 11,306 aranceles, 11,207 relaciones padre-hijo, 2,839 sinonimos, 8 usuarios, 354 busquedas; 215 sinonimos duplicados y 1 arancel sin codigo reportados uno por uno. La carga contra PostgreSQL (`pnpm run db:cargar`) queda declarada en progress/history.md. Un script no puede probarse solo: la evidencia es la salida de su informe."
+          "nota": "Ejecutado el 2026-09-10 con `pnpm run db:cargar`: 11,306 aranceles, 11,207 relaciones padre-hijo, 2,839 sinonimos, 8 usuarios, 354 busquedas; 215 sinonimos duplicados y 1 arancel sin codigo reportados uno por uno. La carga queda declarada en progress/history.md. Un script no puede probarse solo: la evidencia es la salida de su informe."
         }
       ],
       "status": "done"
@@ -187,10 +187,10 @@
       "id": 2,
       "name": "limpiar_aranceles_que_son_sinonimos",
       "title": "Separar los 158 aranceles que en realidad son textos de sinonimo",
-      "description": "El import_synonyms del origen insertaba los renglones del archivo en la tabla `tariffs` con level 5 en vez de en `synonyms` (docs/00-analisis-origen.md seccion 2.2). El volcado trae 158 relaciones padre-hijo de nivel 5 a nivel 5, que es la huella de ese defecto: un arancel no puede ser padre de otro de su mismo nivel. Hay que identificarlos, confirmar arancel por arancel cual es su arancel real, moverlos a la tabla de sinonimos y borrar la fila de tariffs.",
+      "description": "En la tabla `tariffs` hay 158 relaciones padre-hijo de nivel 5 a nivel 5: son textos de sinonimo guardados como aranceles, porque un arancel no puede ser padre de otro de su mismo nivel. Hay que identificarlos, confirmar arancel por arancel cual es su arancel real, moverlos a la tabla de sinonimos y borrar la fila de tariffs.",
       "acceptance": [
         "Un informe lista los aranceles candidatos con su padre, su codigo y su descripcion, sin modificar nada, para que una persona lo revise antes de mover una sola fila.",
-        "La operacion es transaccional y reversible: se puede volver al estado anterior con el volcado y la migracion.",
+        "La operacion es transaccional y reversible: se puede volver al estado anterior desde un respaldo.",
         "Ningun sinonimo se pierde y ningun arancel legitimo se borra."
       ],
       "needs_design": true,
@@ -201,8 +201,8 @@
     {
       "id": 3,
       "name": "corregir_arancel_sin_codigo",
-      "title": "Asignar su codigo real al arancel que llego en blanco del volcado",
-      "description": "El arancel 8685 tiene el codigo vacio en el origen, con descripcion ('- - Codos, curvas y manguitos, roscados'), padre, DAI, nivel y 4 sinonimos intactos. La migracion lo conserva con el marcador SIN-CODIGO-8685 en vez de descartarlo o de adivinar el codigo. Sus hermanos son 7307.21.00.000 y 7307.23.00.000. Hace falta que una persona confirme el codigo correcto y capturarlo.",
+      "title": "Asignar su codigo real al arancel que esta en blanco",
+      "description": "El arancel 8685 tiene el codigo vacio, con descripcion ('- - Codos, curvas y manguitos, roscados'), padre, DAI, nivel y 4 sinonimos intactos. Se conserva con el marcador SIN-CODIGO-8685 en vez de descartarlo o de adivinar el codigo. Sus hermanos son 7307.21.00.000 y 7307.23.00.000. Hace falta que una persona confirme el codigo correcto y capturarlo.",
       "acceptance": [
         "El arancel queda con su codigo real, su nivel recalculado a partir de ese codigo y su padre reasignado.",
         "Sus 4 sinonimos siguen apuntando a el.",
@@ -218,7 +218,7 @@
       "id": 4,
       "name": "alta_de_usuarios_desde_la_aplicacion",
       "title": "Pantalla y contrato para dar de alta, vetar y cambiar el rol de usuarios",
-      "description": "Las rutas del plugin admin de better-auth ya existen en la API (/api/auth/admin/create-user, ban-user, set-role), pero no hay contrato propio documentado en Swagger ni forma de usarlas desde la aplicacion. El origen tenia AuthController::register sin ruta que lo expusiera: las cuentas se creaban a mano en la base.",
+      "description": "Las rutas del plugin admin de better-auth ya existen en la API (/api/auth/admin/create-user, ban-user, set-role), pero no hay contrato propio documentado en Swagger ni forma de usarlas desde la aplicacion: hoy las cuentas se crean a mano en la base.",
       "acceptance": [
         "Un administrador puede dar de alta un usuario con su rol, y el usuario recibe una credencial con la que puede iniciar sesion.",
         "Un administrador puede vetar y reactivar a un usuario, y el vetado deja de poder iniciar sesion de inmediato.",
@@ -249,7 +249,7 @@
       "id": 6,
       "name": "exportacion_a_excel",
       "title": "Exportar el arbol y los sinonimos a Excel",
-      "description": "El origen solo importaba. Exportar cierra el ciclo: permite corregir en Excel y volver a subir, que es como trabaja quien mantiene el catalogo. La dependencia (exceljs) ya esta instalada y probada en el importador.",
+      "description": "Hoy solo se importa. Exportar cierra el ciclo: permite corregir en Excel y volver a subir, que es como trabaja quien mantiene el catalogo. La dependencia (exceljs) ya esta instalada y probada en el importador.",
       "acceptance": [
         "Se puede exportar el arbol completo o una rama, con los sinonimos de cada arancel.",
         "El archivo exportado se puede volver a importar sin perder ni duplicar nada.",

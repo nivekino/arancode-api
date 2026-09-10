@@ -27,17 +27,14 @@ export interface RequestAutenticado extends Request {
 }
 
 /**
- * Guard de sesion. Sustituye a `JwtAuthFilter` del origen.
+ * Guard de sesion. Toda la validacion la hace `auth.api.getSession`: decodificar,
+ * leer la sesion, comprobar revocacion y vigencia, y renovarla.
  *
- * El filtro del origen hacia nueve cosas en cada peticion: decodificar el token,
- * validar iss/aud, leer la sesion, comprobar revocacion, tope absoluto,
- * inactividad y `token_version`, escribir `last_seen`, y **emitir un token nuevo
- * que devolvia en la cabecera `X-New-Token`** para que el front lo reemplazara.
- * Ese ultimo punto era el mas fragil: si el front no leia la cabecera en alguna
- * peticion, el token se quedaba atras y la sesion moria antes de tiempo.
- *
- * Aqui todo eso lo hace `auth.api.getSession`, con cookie en vez de token: el
- * navegador la manda y la renueva sin que el front participe.
+ * La sesion viaja en cookie y no en un token que el front tenga que reemplazar.
+ * Es una decision deliberada: con un token renovado por cabecera, basta que el
+ * front no la lea en UNA peticion para que la sesion se quede atras y muera antes
+ * de tiempo. Con cookie, el navegador la manda y la renueva sin que el front
+ * participe.
  *
  * Se usa `usuario` (no `user`) como propiedad del request a proposito: `user` ya
  * lo declara `@types/passport` como `Express.User | undefined`, y sobreescribirlo

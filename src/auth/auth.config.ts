@@ -57,23 +57,7 @@ export function normalizarPrefijoBcrypt(hash: string): string {
  * la configuracion validada: una constante se evaluaria al importar el archivo,
  * antes de que `ConfigModule` exista, y leeria `process.env` en crudo.
  */
-export function crearAuth(config: EnvironmentVariables) {
-  /**
-   * better-auth habla con PostgreSQL por su cuenta, con su propio pool, y NO por
-   * TypeORM. No es una duplicacion evitable: la libreria arma su SQL con Kysely y
-   * no tiene adaptador de TypeORM. Consecuencia practica: son dos pools contra la
-   * misma base, y las tablas `auth_*` NO participan de las transacciones de
-   * TypeORM. Una operacion que tenga que ser atomica entre un usuario y un
-   * arancel no se puede escribir como una sola transaccion.
-   */
-  const pool = new Pool({
-    host: config.DB_HOST,
-    port: config.DB_PORT,
-    user: config.DB_USER,
-    password: config.DB_PASS,
-    database: config.DB_NAME,
-  });
-
+export function crearAuth(config: EnvironmentVariables, pool: Pool) {
   return betterAuth({
     database: pool,
     secret: config.AUTH_SECRET,
@@ -186,8 +170,38 @@ export function crearAuth(config: EnvironmentVariables) {
   });
 }
 
+/**
+ * Pool de PostgreSQL de better-auth.
+ *
+ * better-auth habla con la base por su cuenta y NO por TypeORM. No es una
+ * duplicacion evitable: la libreria arma su SQL con Kysely y no tiene adaptador
+ * de TypeORM. Consecuencia practica: son dos pools contra la misma base, y las
+ * tablas `auth_*` NO participan de las transacciones de TypeORM. Una operacion
+ * que tenga que ser atomica entre un usuario y un arancel no se puede escribir
+ * como una sola transaccion.
+ *
+ * ⚠️ Se crea aparte de `crearAuth` para que alguien pueda CERRARLO. Cuando el
+ * pool vivia dentro de la funcion, nadie tenia la referencia y nunca se cerraba:
+ * la aplicacion no soltaba sus conexiones al recibir SIGTERM, y Jest terminaba la
+ * suite e2e con "did not exit one second after the test run" — un handle abierto,
+ * que es el mismo defecto visto desde las pruebas. `AuthModule` lo cierra en
+ * `onModuleDestroy`. Medido en el Nivel B el 2026-09-10.
+ */
+export function crearPoolDeAuth(config: EnvironmentVariables): Pool {
+  return new Pool({
+    host: config.DB_HOST,
+    port: config.DB_PORT,
+    user: config.DB_USER,
+    password: config.DB_PASS,
+    database: config.DB_NAME,
+  });
+}
+
 /** Tipo de la instancia, para tipar el provider y los consumidores. */
 export type Auth = ReturnType<typeof crearAuth>;
 
 /** Token de inyeccion de la instancia de better-auth. */
 export const BETTER_AUTH = 'BETTER_AUTH';
+
+/** Token de inyeccion del pool de better-auth. Lo necesita quien lo cierra. */
+export const AUTH_POOL = 'AUTH_POOL';

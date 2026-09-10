@@ -8,7 +8,7 @@ objetivo (por `id` o `name`); si no, toma la `pending` de **menor `id`** (**nunc
 
 Actúa como el agente [`leader`](../agents/leader.md) limitado a su paso de diseño:
 
-1. **Arranque:** corre `npm run harness:verify`. Si `[FAIL]`, detente y reporta. El baseline vigente de
+1. **Arranque:** corre `pnpm run harness:verify`. Si `[FAIL]`, detente y reporta. El baseline vigente de
    advertencias de deuda y el piso de cobertura viven en `docs/verifications.md` sección 4 — **no los
    cites de memoria**.
 

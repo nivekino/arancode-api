@@ -47,7 +47,7 @@ import { UsersModule } from './users/users.module';
          *     datos en desarrollo, en silencio, al arrancar.
          *
          * Un cambio de esquema se hace editando sql/001-esquema.sql y
-         * aplicandolo con `npm run db:cargar -- --solo-esquema`. Es un paso mas
+         * aplicandolo con `pnpm run db:cargar -- --solo-esquema`. Es un paso mas
          * que `synchronize: true`, y es el paso que evita que la aplicacion
          * modifique su propia base al arrancar.
          */

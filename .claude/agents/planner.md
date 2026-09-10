@@ -106,7 +106,7 @@ AranCode. Si añades uno, cítalo con el archivo donde lo confirmaste.
    `arancode_normalizar`, los índices GIN de trigramas, las extensiones y las columnas camelCase de
    better-auth. Con `synchronize` activo TypeORM "corregiría" esas diferencias y **borraría** las
    columnas que no reconoce, sobre una base con los 11,306 aranceles migrados. Todo cambio de esquema
-   se aplica con `npm run db:cargar -- --solo-esquema` y **el diseño debe decir cómo llega a
+   se aplica con `pnpm run db:cargar -- --solo-esquema` y **el diseño debe decir cómo llega a
    producción**.
 6. **La normalización de búsqueda vive en DOS lados y tiene que coincidir.**
    `arancode_normalizar()` en PostgreSQL (sql/001-esquema.sql) y `normalizarTermino()` en
@@ -212,10 +212,10 @@ AranCode. Si añades uno, cítalo con el archivo donde lo confirmaste.
    copia tal cual a `tdd_contract` en `feature_list.json`.
 6. **Acoplamientos y riesgos:** los 20 puntos de arriba que apliquen, cada uno con su consecuencia
    concreta si se ignora. Si el cambio toca el esquema: qué se edita en `sql/001-esquema.sql`, cómo se
-   aplica (`npm run db:cargar -- --solo-esquema`), si obliga a reconstruir los índices de trigramas, y
+   aplica (`pnpm run db:cargar -- --solo-esquema`), si obliga a reconstruir los índices de trigramas, y
    si afecta a las columnas que consulta better-auth.
 7. **Alternativa descartada (mínimo una)** y por qué. Un diseño con una sola opción no fue una decisión.
-8. **Verificación (Definición de Hecho):** Nivel A (`npm run harness:verify` en `[OK]` con el baseline
+8. **Verificación (Definición de Hecho):** Nivel A (`pnpm run harness:verify` en `[OK]` con el baseline
    vigente y el piso de cobertura de [docs/verifications.md](../../docs/verifications.md) sección 4 —
    **léelos del documento, no de memoria**), Nivel B (casos concretos a probar contra PostgreSQL real),
    criterios de `acceptance` cubiertos. Ver [CHECKPOINTS.MD](../../CHECKPOINTS.MD).

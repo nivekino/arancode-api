@@ -2,8 +2,8 @@
 /**
  * Convierte el volcado MySQL de AranCode al SQL de datos de PostgreSQL de arancode.
  *
- *   npm run db:convertir                      # busca ../raulzpxr_arancode.sql
- *   npm run db:convertir -- ruta/al/dump.sql  # o la ruta que se le pase
+ *   pnpm run db:convertir                      # busca ../raulzpxr_arancode.sql
+ *   pnpm run db:convertir -- ruta/al/dump.sql  # o la ruta que se le pase
  *
  * Salida: sql/salida/003-datos.sql (ignorado por git: puede traer datos reales) y
  * un informe por consola con lo migrado y lo DESCARTADO, fila por motivo.
@@ -326,7 +326,7 @@ console.log(`${C.gray}Salida:  ${SALIDA}${C.reset}`);
 if (!existsSync(rutaEntrada)) {
   fallo(`No existe el volcado: ${rutaEntrada}`);
   console.log(
-    `${C.gray}Pasa la ruta como argumento: npm run db:convertir -- ruta/al/volcado.sql${C.reset}`,
+    `${C.gray}Pasa la ruta como argumento: pnpm run db:convertir -- ruta/al/volcado.sql${C.reset}`,
   );
   process.exit(1);
 }
@@ -784,4 +784,4 @@ if (descartes.length === 0) {
 }
 
 console.log('');
-ok('Conversion terminada. Carga con: npm run db:cargar');
+ok('Conversion terminada. Carga con: pnpm run db:cargar');

@@ -222,7 +222,7 @@ aplicación aparte con su propio empaquetado.
 
 ## 5. Estado de los datos del volcado
 
-Medido con `npm run db:convertir` sobre `raulzpxr_arancode.sql`:
+Medido con `pnpm run db:convertir` sobre `raulzpxr_arancode.sql`:
 
 | Tabla del origen | Filas | Migradas | Nota |
 |---|---|---|---|

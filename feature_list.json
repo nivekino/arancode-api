@@ -178,7 +178,7 @@
           "nivel": "B",
           "test": null,
           "archivo": null,
-          "nota": "Ejecutado el 2026-09-10 con `npm run db:convertir` sobre raulzpxr_arancode.sql: 11,306 aranceles, 11,207 relaciones padre-hijo, 2,839 sinonimos, 8 usuarios, 354 busquedas; 215 sinonimos duplicados y 1 arancel sin codigo reportados uno por uno. La carga contra PostgreSQL (`npm run db:cargar`) queda declarada en progress/history.md. Un script no puede probarse solo: la evidencia es la salida de su informe."
+          "nota": "Ejecutado el 2026-09-10 con `pnpm run db:convertir` sobre raulzpxr_arancode.sql: 11,306 aranceles, 11,207 relaciones padre-hijo, 2,839 sinonimos, 8 usuarios, 354 busquedas; 215 sinonimos duplicados y 1 arancel sin codigo reportados uno por uno. La carga contra PostgreSQL (`pnpm run db:cargar`) queda declarada en progress/history.md. Un script no puede probarse solo: la evidencia es la salida de su informe."
         }
       ],
       "status": "done"

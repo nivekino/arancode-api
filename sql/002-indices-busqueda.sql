@@ -8,7 +8,7 @@
 --
 -- Orden recomendado en una base nueva:
 --   1. sql/001-esquema.sql            tablas, llaves y restricciones
---   2. sql/salida/003-datos.sql       datos (los genera npm run db:convertir)
+--   2. sql/salida/003-datos.sql       datos (los genera pnpm run db:convertir)
 --   3. sql/002-indices-busqueda.sql   estos indices
 --
 -- Es idempotente: correrlo antes de los datos tambien funciona, solo mas lento.

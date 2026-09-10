@@ -112,6 +112,13 @@ async function bootstrap() {
   // de class-validator no tendria clases que validar — los DTOs de este repo son
   // esquemas de zod, no clases con decoradores.
 
+  // Hooks de apagado: sin esto, `onModuleDestroy` solo corre con `app.close()`
+  // (que es lo que hacen las pruebas) y NO con una senal del sistema. En un
+  // contenedor eso significa que `docker stop` mata el proceso sin que
+  // `AuthModule` cierre el pool de better-auth, dejando conexiones colgadas en
+  // PostgreSQL hasta que expiran. Ver src/auth/auth.module.ts.
+  app.enableShutdownHooks();
+
   await app.listen(config.get('PORT', { infer: true }));
 }
 void bootstrap();

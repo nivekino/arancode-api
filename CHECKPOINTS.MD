@@ -7,7 +7,7 @@
 
 ## Gate de dos niveles (ambos obligatorios)
 
-### Nivel A — automático (`npm run harness:verify` → `[OK]`)
+### Nivel A — automático (`pnpm run harness:verify` → `[OK]`)
 
 - [ ] El gate termina en `[OK]` (exit 0). **Nunca se cierra una feature con `[FAIL]`.**
 - [ ] Una corrida con `--estructura` **no cuenta**: build, typecheck, lint, pruebas y cobertura no se
@@ -37,7 +37,7 @@
 
 ### Nivel B — manual, contra PostgreSQL real (**declarado**)
 
-- [ ] El caso se ejecutó (o quedó asignado a una persona) con `npm run test:e2e` contra una base real.
+- [ ] El caso se ejecutó (o quedó asignado a una persona) con `pnpm run test:e2e` contra una base real.
 - [ ] La declaración —qué caso, qué comando, contra qué base, resultado— quedó escrita en
       `progress/impl_<name>.md`.
 - [ ] ⚠️ Requiere **Node 24 LTS** (la versión de `.nvmrc`): es el mismo piso que el CHECK 2 exige
@@ -56,7 +56,7 @@ completo del JWT, va en Nivel B — no simulado con un mock que devuelve lo que 
 - [ ] **`red_modo` correcto:** `nuevo` si la batería falló en disco; `caracterizacion` si el código ya
       existía y el rojo se demostró por **mutación** (la evidencia describe qué se rompió, qué test cayó
       y el verde tras restaurar; el código de producción quedó idéntico).
-- [ ] **El gate entendió la fase RED:** con la feature en `red`, `npm run harness:verify` dio `[OK]`
+- [ ] **El gate entendió la fase RED:** con la feature en `red`, `pnpm run harness:verify` dio `[OK]`
       tolerando fallos **solo** en los archivos del `tdd_contract` (modo `nuevo`), o todo en verde con la
       mutación documentada (modo `caracterizacion`).
 - [ ] **La puerta humana se respetó:** el usuario aprobó la batería de tests en rojo antes de que se
@@ -85,7 +85,7 @@ completo del JWT, va en Nivel B — no simulado con un mock que devuelve lo que 
 - [ ] Entidades TypeORM con `@Unique`/enums/timestamps según corresponda. `select` como objeto por
       columna; ningún `update`/`delete` con criterio que pueda quedar vacío (TypeORM 1.x lanza).
 - [ ] **Si se tocó el esquema:** el documento dice qué se editó en `sql/001-esquema.sql`, cómo se
-      aplica (`npm run db:cargar -- --solo-esquema`) y si obliga a reconstruir los índices de
+      aplica (`pnpm run db:cargar -- --solo-esquema`) y si obliga a reconstruir los índices de
       trigramas. `synchronize` está apagado **siempre**. Sin esa respuesta → **RECHAZADO**.
 
 ## Reglas de negocio (no romper)

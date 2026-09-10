@@ -39,7 +39,7 @@ trabajo del `implementer` en una nueva iteración.
 ## Flujo
 
 1. Lee `CHECKPOINTS.MD`, la feature en `feature_list.json` y `progress/impl_<name>.md`.
-2. **Nivel A — corre el gate:** `npm run harness:verify`. **Nunca apruebes con `[FAIL]`.** El gate
+2. **Nivel A — corre el gate:** `pnpm run harness:verify`. **Nunca apruebes con `[FAIL]`.** El gate
    corre build, typecheck, lint (`--max-warnings=0`), jest con cobertura y el piso de cobertura; en
    `green`/`in_review` **nada** de eso admite tolerancia.
    - Compara las advertencias de deuda contra el **baseline vigente de
@@ -89,7 +89,7 @@ trabajo del `implementer` en una nueva iteración.
    - **Autorización:** todo endpoint de escritura nuevo declara `@Roles(UserRole.Admin)`. Un endpoint
      que se creía de administradores y quedó abierto no rompe ningún test → **RECHAZADO**.
    - **Esquema:** si se tocó una entidad o `sql/001-esquema.sql`, el documento dice qué se editó, cómo
-     se aplica (`npm run db:cargar -- --solo-esquema`) y si hay que reconstruir los índices de
+     se aplica (`pnpm run db:cargar -- --solo-esquema`) y si hay que reconstruir los índices de
      trigramas. Sin eso → **RECHAZADO**.
    - **Normalización de búsqueda:** si se cambió `arancode_normalizar` o `normalizarTermino`, se
      cambiaron **los dos** y se reconstruyeron los índices.
@@ -109,7 +109,7 @@ trabajo del `implementer` en una nueva iteración.
 
 ## Contenido de `progress/review_<name>.md`
 
-1. **Nivel A:** salida de `npm run harness:verify` + conteo de advertencias de deuda vs. baseline +
+1. **Nivel A:** salida de `pnpm run harness:verify` + conteo de advertencias de deuda vs. baseline +
    cobertura medida vs. piso.
 2. **Disciplina TDD:** ¿evidencia RED presente y creíble (y la mutación, si aplica)? ¿trazabilidad
    verificada? ¿los tests prueban resultado?

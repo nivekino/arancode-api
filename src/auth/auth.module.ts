@@ -1,12 +1,39 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Inject, Module, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { BETTER_AUTH, crearAuth, type Auth } from './auth.config';
+import type { Pool } from 'pg';
+import { AUTH_POOL, BETTER_AUTH, crearAuth, crearPoolDeAuth, type Auth } from './auth.config';
 import { SessionGuard } from './guards/session.guard';
 import { RolesGuard } from './guards/roles.guard';
 import type { EnvironmentVariables } from '../config/env.validation';
 
 /**
- * Modulo de autenticacion. Provee la instancia de better-auth y los dos guards.
+ * Lee del ConfigService el subconjunto que necesitan better-auth y su pool.
+ *
+ * `ConfigService<EnvironmentVariables, true>` + `{ infer: true }`: un typo en el
+ * nombre de una variable es error de compilacion, no un `undefined` en runtime,
+ * y cada `get` llega tipado segun el esquema de zod.
+ *
+ * Esta en una funcion porque la usan DOS providers (el pool y la instancia), y
+ * duplicar las diez lineas invita a que se separen.
+ */
+function leerConfig(config: ConfigService<EnvironmentVariables, true>): EnvironmentVariables {
+  return {
+    NODE_ENV: config.get('NODE_ENV', { infer: true }),
+    PORT: config.get('PORT', { infer: true }),
+    DB_HOST: config.get('DB_HOST', { infer: true }),
+    DB_PORT: config.get('DB_PORT', { infer: true }),
+    DB_USER: config.get('DB_USER', { infer: true }),
+    DB_PASS: config.get('DB_PASS', { infer: true }),
+    DB_NAME: config.get('DB_NAME', { infer: true }),
+    AUTH_SECRET: config.get('AUTH_SECRET', { infer: true }),
+    AUTH_BASE_URL: config.get('AUTH_BASE_URL', { infer: true }),
+    CORS_ORIGINS: config.get('CORS_ORIGINS', { infer: true }),
+  };
+}
+
+/**
+ * Modulo de autenticacion. Provee la instancia de better-auth, su pool y los dos
+ * guards.
  *
  * Es `@Global()` a proposito: `SessionGuard` se declara con `@UseGuards(...)`
  * sobre cada controlador que lo usa, y NestJS instancia un guard asi por DI en el
@@ -28,28 +55,38 @@ import type { EnvironmentVariables } from '../config/env.validation';
 @Module({
   providers: [
     {
-      provide: BETTER_AUTH,
+      provide: AUTH_POOL,
       inject: [ConfigService],
-      // `ConfigService<EnvironmentVariables, true>` + `{ infer: true }`: un typo
-      // en el nombre de una variable es error de compilacion, no un `undefined`
-      // en runtime, y cada `get` llega tipado segun el esquema de zod.
-      useFactory: (config: ConfigService<EnvironmentVariables, true>): Auth =>
-        crearAuth({
-          NODE_ENV: config.get('NODE_ENV', { infer: true }),
-          PORT: config.get('PORT', { infer: true }),
-          DB_HOST: config.get('DB_HOST', { infer: true }),
-          DB_PORT: config.get('DB_PORT', { infer: true }),
-          DB_USER: config.get('DB_USER', { infer: true }),
-          DB_PASS: config.get('DB_PASS', { infer: true }),
-          DB_NAME: config.get('DB_NAME', { infer: true }),
-          AUTH_SECRET: config.get('AUTH_SECRET', { infer: true }),
-          AUTH_BASE_URL: config.get('AUTH_BASE_URL', { infer: true }),
-          CORS_ORIGINS: config.get('CORS_ORIGINS', { infer: true }),
-        }),
+      useFactory: (config: ConfigService<EnvironmentVariables, true>): Pool =>
+        crearPoolDeAuth(leerConfig(config)),
+    },
+    {
+      provide: BETTER_AUTH,
+      inject: [ConfigService, AUTH_POOL],
+      useFactory: (config: ConfigService<EnvironmentVariables, true>, pool: Pool): Auth =>
+        crearAuth(leerConfig(config), pool),
     },
     SessionGuard,
     RolesGuard,
   ],
-  exports: [BETTER_AUTH, SessionGuard, RolesGuard],
+  exports: [BETTER_AUTH, AUTH_POOL, SessionGuard, RolesGuard],
 })
-export class AuthModule {}
+export class AuthModule implements OnModuleDestroy {
+  constructor(@Inject(AUTH_POOL) private readonly pool: Pool) {}
+
+  /**
+   * Cierra el pool de better-auth al apagar la aplicacion.
+   *
+   * TypeORM cierra el suyo por su cuenta (`TypeOrmModule` lo hace en su propio
+   * ciclo de vida); este es el segundo pool, y nadie mas lo iba a cerrar. Sin
+   * esto, la aplicacion deja conexiones colgadas al recibir SIGTERM — que en un
+   * contenedor que se reinicia varias veces puede agotar `max_connections` de
+   * PostgreSQL — y la suite e2e no puede terminar.
+   *
+   * Para que corra con una senal del sistema y no solo con `app.close()`,
+   * `main.ts` llama a `app.enableShutdownHooks()`.
+   */
+  async onModuleDestroy(): Promise<void> {
+    await this.pool.end();
+  }
+}

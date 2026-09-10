@@ -62,7 +62,7 @@ Los defectos que **no** se corrigieron por ser decisiones de negocio quedaron co
 
 ### Estado de los datos migrados
 
-`npm run db:convertir` sobre `raulzpxr_arancode.sql`:
+`pnpm run db:convertir` sobre `raulzpxr_arancode.sql`:
 
 ```
 auth_user            8
@@ -87,18 +87,36 @@ Verificaciones sobre el dato, no supuestos:
 
 ### Prueba Nivel B — declarada
 
-- **Ejecutado:** la conversión completa (`npm run db:convertir`) contra el volcado real, con su informe
+- **Ejecutado:** la conversión completa (`pnpm run db:convertir`) contra el volcado real, con su informe
   revisado descarte por descarte. Es la evidencia del criterio 7.
 - **Ejecutado:** `bcrypt.compare` contra un hash con prefijo `2y` — confirmado que devuelve `false`
   sin normalizar y `true` tras normalizar (`src/auth/auth.config.spec.ts`). Es la mitad verificable del
   criterio 2.
-- **Pendiente de ejecutar por el usuario:** `npm run test:e2e:docker` — la suite cubre B2 (ciclo de
-  sesión), B3 (login real con el hash heredado), B5 (guards y formato en la cadena real de Express), B6
-  (autorización por rol) y B7 (esquema, tablas de better-auth y búsqueda sin acentos). Requiere Docker
-  Desktop encendido. **Ningún caso del Nivel B se ha corrido contra la base todavía**: la suite está
-  escrita y con tipos verificados, no ejecutada.
-- **Pendiente de ejecutar por el usuario:** `npm run db:cargar` contra un PostgreSQL real, y comprobar
-  el informe de conteos que imprime al final.
+- **EJECUTADO el 2026-09-10:** `pnpm run test:e2e:docker` — **13/13 en verde** contra PostgreSQL 17 en
+  Docker. Cubre B2 (ciclo de sesión), B3 (login real con el hash heredado `2y`), B5 (guards y formato
+  en la cadena real de Express), B6 (autorización por rol) y B7 (esquema, tablas de better-auth y
+  búsqueda sin acentos).
+- **EJECUTADO el 2026-09-10:** `pnpm run db:cargar` contra PostgreSQL real, con el volcado completo.
+  Conteos: **11,306 aranceles, 11,207 con padre, 2,839 sinónimos, 8 usuarios, 354 búsquedas**, y la
+  comprobación final del cargador en verde — *"búsqueda sin acentos operativa: CRUSTACEOS encuentra 15
+  arancel(es)"*, que valida la cadena `arancode_normalizar()` + índices GIN de trigramas de punta a
+  punta.
+- **EJECUTADO el 2026-09-10:** arranque de `dist/main.js` (el build, no el modo desarrollo) contra esa
+  base: `GET /api/` responde con `"database":"up"`.
+
+**La primera ejecución del Nivel B encontró cuatro defectos**, los cuatro invisibles para el Nivel A y
+registrados en `docs/verifications.md` §5:
+
+1. `arancode_normalizar()` rompía `CREATE INDEX`: `CREATE INDEX` evalúa la expresión con el
+   `search_path` reducido a `pg_catalog`, así que `'unaccent'::regdictionary` sin calificar no resolvía
+   — pese a funcionar en cualquier sesión normal.
+2. `express` era una dependencia **fantasma**: se usa en `main.ts` (`express.json()`) y solo estaba
+   declarado `@types/express`. `dist/main.js` no habría arrancado.
+3. El **pool de better-auth nunca se cerraba**: vivía dentro de `crearAuth()` y nadie tenía la
+   referencia. Ahora es el proveedor `AUTH_POOL`, `AuthModule` lo cierra en `onModuleDestroy` y
+   `main.ts` llama a `enableShutdownHooks()`.
+4. El `Dockerfile` no copiaba `pnpm-workspace.yaml`, donde viven los `overrides` y el `catalog`:
+   `--frozen-lockfile` abortaba con `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`.
 
 ### Verificación Nivel A
 
@@ -108,7 +126,7 @@ tsc --noEmit (src y test)     0 errores
 nest build                    correcto
 jest                          202/202 en 17 suites
 cobertura                     84.42 / 83.67 / 75 / 66.23  (piso 80/80/71/62)
-npm audit                     0 vulnerabilidades
+pnpm audit                     0 vulnerabilidades
 ```
 
 Baseline de advertencias de deuda: **0**. Registrado en `docs/verifications.md` §4.

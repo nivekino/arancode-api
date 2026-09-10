@@ -16,8 +16,8 @@
  * ciclo sin bajar la guardia.
  *
  * Uso:
- *   npm run harness:verify              # Nivel A completo
- *   npm run harness:estructura          # solo estructura (rapido, sin node_modules)
+ *   pnpm run harness:verify              # Nivel A completo
+ *   pnpm run harness:estructura          # solo estructura (rapido, sin node_modules)
  *   node scripts/harness/verify.mjs --estructura
  *
  * Salida: [OK] (exit 0) o [FAIL] (exit 1).
@@ -306,7 +306,7 @@ if (!existsSync(dirAgentes)) {
 // CHECK 2 - Version de Node
 //   El piso es la linea LTS que declara package.json (engines) y .nvmrc, no la
 //   maquina de quien corre el gate. Por debajo del piso NADA de lo que reporte
-//   el gate es confiable: TypeORM 1.x y ESLint 10 declaran engines que npm ya
+//   el gate es confiable: TypeORM 1.x y ESLint 10 declaran engines que pnpm ya
 //   rechaza con engine-strict, y la app no arranca en runtimes viejos (TypeORM:
 //   "crypto is not defined"), asi que el Nivel B seria inejecutable.
 //   Quedarse en la linea correcta pero en un parche viejo es advertencia de
@@ -738,7 +738,7 @@ if (SOLO_ESTRUCTURA) {
   );
 } else if (!existsSync(join(ROOT, 'node_modules'))) {
   addErr(
-    'No existe node_modules: build, lint y pruebas no pueden correr. Ejecuta `npm ci` antes del gate. ' +
+    'No existe node_modules: build, lint y pruebas no pueden correr. Ejecuta `pnpm install --frozen-lockfile` antes del gate. ' +
       'No es un fallo de codigo, es entorno sin instalar.',
   );
 } else {
@@ -746,9 +746,9 @@ if (SOLO_ESTRUCTURA) {
   // CHECK 5 - Build. Compila SOLO produccion (tsconfig.build.json excluye specs):
   // debe pasar incluso en fase RED, porque los tests no forman parte del build.
   // -------------------------------------------------------------------------
-  step('CHECK 5 - Compilacion (npm run build)');
+  step('CHECK 5 - Compilacion (pnpm run build)');
   try {
-    execSync('npm run build', { cwd: ROOT, stdio: 'inherit' });
+    execSync('pnpm run build', { cwd: ROOT, stdio: 'inherit' });
     ok('Build correcto.');
   } catch {
     addErr('El build fallo. Resuelve los errores de compilacion antes de avanzar.');
@@ -819,7 +819,7 @@ if (SOLO_ESTRUCTURA) {
     }
     if (!Array.isArray(resultados)) {
       addErr(
-        `eslint no devolvio un reporte JSON parseable (exit ${r.status}). Correlo a mano: npm run lint:check`,
+        `eslint no devolvio un reporte JSON parseable (exit ${r.status}). Correlo a mano: pnpm run lint:check`,
       );
     } else {
       let lintFallos = 0;
@@ -845,7 +845,7 @@ if (SOLO_ESTRUCTURA) {
       }
       if (lintFallos > 0) {
         addErr(
-          `Lint: ${lintFallos} hallazgo(s) (errores + advertencias, --max-warnings=0). Corre \`npm run lint\` ` +
+          `Lint: ${lintFallos} hallazgo(s) (errores + advertencias, --max-warnings=0). Corre \`pnpm run lint\` ` +
             `para autocorregir lo corregible y revisa el resto:\n${detalle.slice(0, 30).join('\n')}` +
             `${detalle.length > 30 ? `\n  ... y ${detalle.length - 30} mas` : ''}`,
         );
@@ -886,7 +886,7 @@ if (SOLO_ESTRUCTURA) {
     }
     if (!reporte) {
       addErr(
-        `Jest no dejo un reporte JSON legible en ${relPosix(jsonJest)} (exit ${r.status}). Correlo a mano: npm test`,
+        `Jest no dejo un reporte JSON legible en ${relPosix(jsonJest)} (exit ${r.status}). Correlo a mano: pnpm test`,
       );
     } else {
       const fallosFuera = [];

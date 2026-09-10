@@ -8,8 +8,8 @@ Este archivo es un **mapa, no una biblia**: lee sólo lo que necesites, cuando l
 
 ## 1. Antes de empezar (obligatorio)
 
-1. Corre `npm run harness:verify`. Si da `[FAIL]`, **detente y reporta**: no se trabaja sobre un
-   entorno roto. (Con `node_modules` ausente: `npm ci` primero; falla si tu Node no cumple `engines`.)
+1. Corre `pnpm run harness:verify`. Si da `[FAIL]`, **detente y reporta**: no se trabaja sobre un
+   entorno roto. (Con `node_modules` ausente: `pnpm install --frozen-lockfile` primero; falla si tu Node no cumple `engines`.)
 2. Compara las advertencias de deuda contra el **baseline vigente de
    [docs/verifications.md](docs/verifications.md) sección 4**. ⚠️ **No lo cites de memoria.** Más
    advertencias que el baseline = algo nuevo se introdujo: investígalo antes de avanzar.
@@ -90,7 +90,7 @@ leyendo `feature_list.json` + `progress/current.md`.
 
 ## 6. Cierre de sesión
 
-1. Corre `npm run harness:verify` → `[OK]`.
+1. Corre `pnpm run harness:verify` → `[OK]`.
 2. Con veredicto APROBADO: `status = done` en `feature_list.json`.
 3. Mueve el resumen de `progress/current.md` al final de `progress/history.md`.
 4. Resetea `progress/current.md` a su plantilla.

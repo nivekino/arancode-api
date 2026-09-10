@@ -11,14 +11,14 @@ toolchain. Los agentes y los slash commands **apuntan aquí y no repiten los nú
 
 ## 1. Los dos niveles
 
-### Nivel A — automático (`npm run harness:verify` → `[OK]`)
+### Nivel A — automático (`pnpm run harness:verify` → `[OK]`)
 
 Ejecutable, determinista, corre en cualquier máquina con el Node de `.nvmrc` (y en CI,
 `.github/workflows/gate.yml`). Es la puerta que **nunca** se salta.
 
 ```
-npm run harness:verify        # Nivel A completo (estructura + build + typecheck + lint + jest + cobertura)
-npm run harness:estructura    # solo estructura: rápido, no necesita node_modules
+pnpm run harness:verify        # Nivel A completo (estructura + build + typecheck + lint + jest + cobertura)
+pnpm run harness:estructura    # solo estructura: rápido, no necesita node_modules
 ```
 
 `--estructura` sirve para **iterar** sobre el andamiaje del harness. **No cierra una feature:** build,
@@ -55,9 +55,9 @@ las seis son justo donde está el riesgo:
 **Cómo se ejecuta:**
 
 ```
-npm run test:e2e:docker                              # en un paso: levanta PostgreSQL 17 desechable, corre la e2e y lo borra
-npm run test:e2e:docker -- --keep                    # igual, pero deja la base arriba para los casos manuales
-npm run test:e2e                                     # la suite sola, contra el PostgreSQL que indiquen DB_*/AUTH_SECRET; se omite (skip) sin ellas
+pnpm run test:e2e:docker                              # en un paso: levanta PostgreSQL 17 desechable, corre la e2e y lo borra
+pnpm run test:e2e:docker -- --keep                    # igual, pero deja la base arriba para los casos manuales
+pnpm run test:e2e                                     # la suite sola, contra el PostgreSQL que indiquen DB_*/AUTH_SECRET; se omite (skip) sin ellas
 docker compose --profile app up -d --build --wait    # API + PostgreSQL, para los casos manuales
 docker compose --profile app down -v                 # apaga y borra todo
 ```
@@ -87,7 +87,7 @@ reviewer no aprueba**, aunque el Nivel A esté en verde.
 | **3d — evidencia RED creíble** | Desde `red`, features `tdd: true`: `progress/impl_<name>.md` tiene una sección *Evidencia RED* que (a) contiene un fallo reconocible, (b) **menciona cada archivo** nivel A del contrato, y (c) en `caracterizacion` describe la **mutación**. | `ERR` |
 | **3e — TDD obligatorio** | Toda feature tiene `tdd: true`. Única excepción: `rules.tdd_exentas_legacy` (lista explícita `{ id, motivo }`). | `ERR` |
 | **4 — higiene de `src/` y `test/`** | Producción sin `console.log`/`console.debug`; `TODO`/`FIXME` informativos. Pruebas sin `.only(` (**error**) ni `xit`/`.skip(` (deuda). | `ERR` / `WARN` + `INFO` |
-| **5 — build** | `npm run build` (`nest build`, solo producción). Debe pasar también en RED. | `ERR` |
+| **5 — build** | `pnpm run build` (`nest build`, solo producción). Debe pasar también en RED. | `ERR` |
 | **5b — typecheck** | `tsc --noEmit` sobre `tsconfig.json` (src + specs) **y** `test/tsconfig.json` (e2e). Sin él, un e2e con error de tipos solo se descubre al correr el Nivel B. RED-aware. | `ERR` |
 | **5c — lint** | `eslint . --max-warnings=0 --format json`, **sin `--fix`** (el gate verifica, no modifica). RED-aware. | `ERR` |
 | **6 — pruebas** | `jest --coverage --json`: se leen los resultados por archivo para distinguir **dónde** falló cada test. RED-aware (ver §1). | `ERR` |
@@ -122,7 +122,7 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 ## 4. Línea base vigente
 
 **Medida el 2026-09-10**, al cerrar la migración base (feature #1), corriendo
-`npm run harness:verify` sobre el repo limpio.
+`pnpm run harness:verify` sobre el repo limpio.
 
 | | |
 |---|---|
@@ -131,7 +131,7 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 | **Advertencias de entorno** (no cuentan) | sin feature activa (según el momento del ciclo) |
 | **Piso de cobertura** (`rules.cobertura_minima`) | líneas **80** · sentencias **80** · funciones **71** · ramas **62** |
 | **Cobertura medida** | líneas **84.42** · sentencias **83.67** · funciones **75** · ramas **66.23** (202 pruebas en 17 suites) |
-| **Vulnerabilidades de `npm audit`** | **0** (ver §6.2) |
+| **Vulnerabilidades de `pnpm audit`** | **0** (ver §6.2) |
 
 ### Histórico de la línea base
 
@@ -172,6 +172,12 @@ se registra cada verificación que se **rompió a propósito** para confirmar qu
 | `PIÑA` por `normalizarTermino` | Se esperaba `piña` | Devuelve `pina`: el rango U+0300–U+036F también borra la tilde de la ñ. **Y es correcto**: el `unaccent` de PostgreSQL hace lo mismo, así que los dos lados coinciden — que es el único requisito. La prueba se corrigió para fijar el comportamiento real. | 2026-09-10 |
 | `n as TariffLevel` en un bucle aritmético, con `eslint --fix` | El fix no debía tocar código necesario | **Lo borró** (`no-unnecessary-type-assertion`) y dejó el archivo sin compilar. Como el hook `PostToolUse` corre `--fix` en cada guardado, el tooling reintroducía el defecto. Se reescribió el bucle sobre una lista explícita de niveles. | 2026-09-10 |
 | Pegar un hash bcrypt real del volcado en un spec | — | Se detectó al escribir la prueba: es la credencial de una persona y quedaría en el historial de git. El fixture se genera en cada corrida. | 2026-09-10 |
+| **Primera ejecución del Nivel B** contra PostgreSQL real | Que pasara: el esquema estaba verificado por tipos | **Falló en `sql/002`**: `text search dictionary "unaccent" does not exist ... during inlining`. `CREATE INDEX` evalúa la expresión con el `search_path` reducido a `pg_catalog` (protección contra secuestro de `search_path`), así que `'unaccent'::regdictionary` sin calificar no resuelve — pese a que `SELECT arancode_normalizar('PIÑA')` sí funciona en una sesión normal. Se calificó a `public.unaccent` y se fijó `WITH SCHEMA public` en las extensiones. | 2026-09-10 |
+| **Primera ejecución del Nivel B**, segundo intento | Que pasara | **Falló al cargar la suite**: `Cannot find module 'express'`. Es una dependencia **fantasma** — `express` se usa en `main.ts` (`express.json()`) y en cinco archivos más, pero solo estaba declarada como `@types/express`; resolvía por el `node_modules` plano de npm. El `node_modules` aislado de pnpm dejó de resolverla, y el mismo fallo habría ocurrido al arrancar `dist/main.js`. Se declaró `express: ^5.2.1`. | 2026-09-10 |
+| `pnpm.overrides` movido a `package.json` (donde estaba con npm) | Que los overrides siguieran aplicándose | **Dejaron de aplicarse en silencio**: pnpm 12 ya no lee el campo `pnpm` de `package.json`, solo advierte. La auditoría habría vuelto a 8 avisos con la instalación en verde. Viven en `pnpm-workspace.yaml`; verificado con `pnpm why multer` → 2.3.0. | 2026-09-10 |
+| El **pool de better-auth**, buscando quien lo cierra | Que alguien lo cerrara | **Nadie**: vivía dentro de `crearAuth()` y no había referencia. La suite e2e terminaba con *"Jest did not exit one second after the test run"* — el mismo defecto visto desde las pruebas. En un contenedor, `docker stop` dejaba conexiones colgadas hasta que expiran. Ahora es el proveedor `AUTH_POOL`, `AuthModule` lo cierra en `onModuleDestroy`, y `main.ts` llama a `enableShutdownHooks()` para que corra también con una señal del sistema. | 2026-09-10 |
+| **Construir la imagen** con el `Dockerfile` migrado a pnpm | Que construyera | **`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`** sobre `catalogs`: no copiaba `pnpm-workspace.yaml`, donde viven los `overrides` y el `catalog` al que apunta `"typescript": "catalog:"`. Se agregó al `COPY`. | 2026-09-10 |
+| **El smoke de `compose --profile app`**, el mismo que afirma CI | 401 en un endpoint protegido sin sesión | **500 `Database schema mismatch`**: la base de `compose` usa tmpfs y nadie le aplicaba el esquema. El healthcheck solo comprueba que se pueda **consultar**, no que existan las tablas, así que los dos contenedores se veían *healthy* con la base vacía — y el job `docker-smoke` habría fallado en el primer push. El DDL se monta ahora en `/docker-entrypoint-initdb.d`. | 2026-09-10 |
 
 ---
 
@@ -180,7 +186,7 @@ se registra cada verificación que se **rompió a propósito** para confirmar qu
 ### 6.1 Node
 
 Piso **24 LTS** (`.nvmrc` = 24.21.0, `engines >= 24.15.0`, `.npmrc` con `engine-strict`). Lo verifica el
-CHECK 2 como **error**, no como advertencia: por debajo, `npm ci` rechaza la instalación y
+CHECK 2 como **error**, no como advertencia: por debajo, `pnpm install --frozen-lockfile` rechaza la instalación y
 `require(esm)` —que es cómo este repo CommonJS consume `@nestjs/*` y `better-auth`— no está disponible.
 
 Node 26 entra a LTS el **2026-10-28**. El piso se mueve actualizando `.nvmrc`, `engines`, el
@@ -202,21 +208,27 @@ Lo mismo con `lib`: solo `ES2024`, sin las entradas `ESNext.*`. Bajo TypeScript 
 expande a `es2025.iterator` y typescript-eslint 8 no conoce ese valor: falla con *"Invalid value for lib
 provided"* en **todos** los archivos.
 
-### 6.3 `overrides` de `package.json` — son lo que mantiene la auditoría en 0
+### 6.3 `overrides` de `pnpm-workspace.yaml` — son lo que mantiene la auditoría en 0
 
-```json
-"overrides": {
-  "@nestjs/cli": { "typescript": "$typescript" },
-  "multer": "^2.3.0",
-  "uuid": "^11.1.0"
-}
+```yaml
+catalog:
+  typescript: ~6.0.3
+overrides:
+  multer: ^2.3.0
+  uuid: ^11.1.0
+  '@nestjs/cli>typescript': 'catalog:'
 ```
+
+⚠️ **Viven en `pnpm-workspace.yaml`, no en `package.json`.** pnpm 12 **ya no lee** el campo `pnpm` de
+`package.json`: lo ignora con una advertencia que se pierde entre el ruido de la instalación. Si estas
+claves se mueven ahí, la instalación sigue en verde y **los tres overrides dejan de aplicarse**, así que
+la auditoría vuelve a 8 avisos sin que nada falle. Verificado con `pnpm why multer` → 2.3.0.
 
 - **`multer`**: `@nestjs/platform-express` 12.0.1 lo fija en **2.2.0 exacto**, que arrastra **6
   advisories altos** de denegación de servicio (nombres de campo malformados, fuga de descriptores en
-  subidas abortadas, salto del límite de tamaño). npm no puede corregirlo solo por el pin. Como este
+  subidas abortadas, salto del límite de tamaño). pnpm no puede corregirlo solo por el pin. Como este
   proyecto **sí recibe archivos** (la importación de Excel es multer), el override no es higiene: es el
-  camino del código que se usa. Verificado: `npm ls multer` → 2.3.0, y las 6 altas desaparecen.
+  camino del código que se usa. Verificado: `pnpm ls multer` → 2.3.0, y las 6 altas desaparecen.
 - **`uuid`**: `exceljs` 4.4.0 depende de `uuid ^8.3.0`, con un advisory moderado. exceljs solo usa
   `v4()` en un archivo (formato condicional), y uuid 11 mantiene la interoperabilidad con CommonJS.
   Verificado tras el override: exceljs escribe y lee un `.xlsx` correctamente.
@@ -241,6 +253,37 @@ Su peer declarado es `@nestjs/common ^5..^11`. El logger es un `WinstonLoggerSer
 Vive en `@nestjs/swagger/dist/interfaces/open-api-spec.interface`, y el mapa `exports` del paquete (v12)
 solo publica `.` y `./plugin`: la ruta profunda no resuelve y `import` falla con TS2307. El tipo se
 **deriva** de la firma de `ApiBody`, con un `Extract` porque `ApiBodyOptions` es una unión.
+
+### 6.7 pnpm: tres decisiones que no las toma la herramienta
+
+El gestor es **pnpm**, fijado en `packageManager` de `package.json` (única fuente; el `Dockerfile` y
+CI lo toman de ahí vía corepack y `pnpm/action-setup`). Tres cosas se deciden a mano en
+`pnpm-workspace.yaml`, y las tres fallan **en silencio** si se toca sin entenderlas:
+
+| Clave | Qué decide | Qué pasa si se equivoca |
+|---|---|---|
+| `overrides` | Las versiones forzadas de §6.3 | La auditoría vuelve a 8 avisos, en verde |
+| `allowBuilds` | Qué paquete puede ejecutar código al instalarse | `bcrypt` sin construir: instala bien y **el login falla en ejecución** |
+| `minimumReleaseAgeExclude` | Qué versión recién publicada se acepta | CI falla en limpio con un mensaje que parece un lockfile corrupto |
+
+**`allowBuilds` es una lista de decisiones, no un trámite.** pnpm 10+ no ejecuta scripts de instalación
+salvo que el paquete esté ahí con `true`. No se resuelve con `pnpm approve-builds` aceptando todo:
+`@scarf/scarf` (que entra por `swagger-ui-dist` ← `@nestjs/swagger`) está en **`false` a propósito**,
+porque su script de instalación manda telemetría a un tercero. Swagger funciona igual sin él, y el
+smoke de `/api/docs` en CI lo comprueba.
+
+De paso, comprobado en el mismo sentido: `better-auth` trae `@better-auth/telemetry`, y **está
+apagada**. Se activa solo con la variable `BETTER_AUTH_TELEMETRY` o con `telemetry.enabled` en las
+opciones, y `src/auth/auth.config.ts` no pone ninguna de las dos. Si alguna vez aparece esa variable en
+un `.env`, es un envío de datos a un tercero que nadie pidió.
+
+**`minimumReleaseAgeExclude` es temporal.** pnpm rechaza paquetes publicados hace menos de 24 h, porque
+una versión recién salida es el blanco preferido de un ataque a la cadena de suministro. El árbol se
+instaló el **2026-09-10**, el mismo día en que salieron `better-auth` 1.7.4 y `zod` 4.6.1. Las
+excepciones se mantienen con evidencia, no por prisa: las dos versiones traen **atestación de
+procedencia SLSA v1 y dos firmas del registro**, o sea que las construyó el CI del repositorio
+declarado. En cuanto pasen las 24 h ese bloque se **borra** y todo sigue funcionando. Si sigue ahí
+semanas después, es deuda.
 
 ---
 

@@ -27,12 +27,12 @@ import * as bcrypt from 'bcrypt';
  *   B7  El esquema: que las tablas y la funcion `arancode_normalizar` existan y
  *       que la busqueda sin acentos funcione de verdad.
  *
- * Se OMITE (skip) sin las variables `DB_*`: asi `npm run test:e2e` no falla en
+ * Se OMITE (skip) sin las variables `DB_*`: asi `pnpm run test:e2e` no falla en
  * una maquina sin base, y a la vez no finge haber probado nada.
  *
  * Siembra y borra sus propios datos, con un prefijo propio, para no depender de
  * datos previos ni dejar basura. NUNCA se apunta a una base con datos reales:
- * usa el PostgreSQL desechable de compose.yaml (`npm run test:e2e:docker`).
+ * usa el PostgreSQL desechable de compose.yaml (`pnpm run test:e2e:docker`).
  */
 const hayBase = Boolean(process.env.DB_HOST && process.env.DB_NAME && process.env.AUTH_SECRET);
 const describeSiHayBase = hayBase ? describe : describe.skip;
@@ -314,7 +314,7 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
 });
 
 /**
- * Aviso visible cuando la suite se omite. Sin esto, `npm run test:e2e` sin base
+ * Aviso visible cuando la suite se omite. Sin esto, `pnpm run test:e2e` sin base
  * termina en verde con 0 pruebas y parece que el Nivel B se ejecuto.
  */
 if (!hayBase) {

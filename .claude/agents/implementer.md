@@ -66,11 +66,11 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
      no compila porque el método no existe, ese fallo de compilación **es** el rojo.
 5. **Demuestra el rojo y captura la salida literal** en la sección *Evidencia RED* de
    `progress/impl_<name>.md`:
-   - **`nuevo`:** corre `npm test`. Debe fallar. Pega la salida (`FAIL src/...spec.ts`, los `✕`, el
+   - **`nuevo`:** corre `pnpm test`. Debe fallar. Pega la salida (`FAIL src/...spec.ts`, los `✕`, el
      `error TSxxxx` si no compila).
    - **`caracterizacion`:** con la batería escrita y en verde, **rompe el código a propósito** (quita el
      decorador, invierte la condición, cambia el valor devuelto: lo que el criterio afirma), corre
-     `npm test`, pega la salida fallando, **restaura el código** y corre `npm test` otra vez para pegar
+     `pnpm test`, pega la salida fallando, **restaura el código** y corre `pnpm test` otra vez para pegar
      el verde de vuelta. Describe la mutación con la palabra **"mutación"** (qué se rompió, en qué
      archivo, qué test cayó). Una mutación que no tira ningún test dice que el test no prueba ese
      criterio: corrígelo.
@@ -82,7 +82,7 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
    `it()`) y `archivo`. El CHECK 3c busca ese texto literal en ese archivo desde el estado `red`: si no
    coincide, el gate falla. En una feature `tdd: true` ningún criterio puede quedar `pendiente`.
 7. Confirma que la feature tenga `"tdd": true` (toda feature nace así; lo exige el CHECK 3e).
-8. **Corre el gate: `npm run harness:verify`. En `red` debe terminar en `[OK]`.** El gate entiende la
+8. **Corre el gate: `pnpm run harness:verify`. En `red` debe terminar en `[OK]`.** El gate entiende la
    fase RED: en modo `nuevo` tolera fallos de typecheck, lint y jest **solo** en los archivos de tu
    `tdd_contract` y exige que al menos uno falle; en `caracterizacion` exige todo en verde y la
    mutación descrita. Si marca fallos **fuera** de la batería, rompiste algo que no es tu test.
@@ -97,10 +97,10 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
    pasa directo a los puntos 4 a 7.)
 3. **Refactoriza con los tests en verde**, no antes: nombres, duplicación, extracción de helpers. Si
    los tests siguen verdes, el refactor es seguro; si se ponen rojos, el refactor cambió comportamiento.
-4. **Verifica (Nivel A):** corre `npm run harness:verify` hasta que dé `[OK]`. Itera si hay `[FAIL]`.
+4. **Verifica (Nivel A):** corre `pnpm run harness:verify` hasta que dé `[OK]`. Itera si hay `[FAIL]`.
    El gate ahora corre, en este orden: build, typecheck (`src/` y `test/`), lint con
    `--max-warnings=0`, jest con cobertura y el piso de cobertura (`rules.cobertura_minima`).
-   - `npm run lint` autocorrige formato y lo corregible; el resto se corrige a mano, **no** con
+   - `pnpm run lint` autocorrige formato y lo corregible; el resto se corrige a mano, **no** con
      `eslint-disable` sin motivo escrito al lado.
    - Compara las advertencias de deuda contra el baseline vigente de
      [docs/verifications.md](../../docs/verifications.md) sección 4 y `rules.baseline_advertencias`.
@@ -108,10 +108,10 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
      justifícalas explícitamente en tu documento.
    - Si el gate informa **holgura de cobertura** (≥ 5 puntos sobre el piso), sube el piso en
      `feature_list.json` y en `docs/verifications.md` sección 4 en esta misma pasada: es un trinquete.
-   - Atajo para iterar rápido sin build ni tests: `npm run harness:estructura`. **No cierra una
+   - Atajo para iterar rápido sin build ni tests: `pnpm run harness:estructura`. **No cierra una
      feature**: el Nivel A queda incompleto.
 5. **Prueba de Nivel B — declárala:** el gate **no** prueba comportamiento contra PostgreSQL real.
-   Describe qué caso(s) deben probarse, con qué comando (`npm run test:e2e`) y contra qué base, y anota
+   Describe qué caso(s) deben probarse, con qué comando (`pnpm run test:e2e`) y contra qué base, y anota
    el resultado si ya lo tienes. **Sin esta declaración el reviewer no aprueba.**
 6. Cambia la feature a **`green`**. **No marques `done`:** eso lo decide el reviewer.
 7. Devuelve al líder **solo**: `green → progress/impl_<name>.md`.
@@ -171,7 +171,7 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
 
 1. **Feature y fase:** `#id name`, fase (RED / GREEN), `red_modo`, y el diseño que sigue (si hay).
 2. **Batería de tests:** tabla (criterio de acceptance | nombre exacto del `it()` | archivo | nivel A/B).
-3. **Evidencia RED** ⚠️ obligatoria y con ese título: la salida **literal** de `npm test` fallando,
+3. **Evidencia RED** ⚠️ obligatoria y con ese título: la salida **literal** de `pnpm test` fallando,
    antes de escribir código. Debe mencionar cada archivo de la batería y contener el fallo (`FAIL`,
    `N failed`, `error TSxxxx`). En `caracterizacion`: la **mutación** aplicada, la salida en rojo, la
    restauración y la salida en verde. El CHECK 3d valida las cuatro cosas.
@@ -179,7 +179,7 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
 5. **Decisiones de implementación:** 3-7 puntos. Cómo se resolvió cada criterio.
 6. **Refactor aplicado con la batería en verde:** qué se limpió y por qué siguió verde.
 7. **Desviaciones del diseño** (si hubo): cuáles y por qué.
-8. **Verificación Nivel A:** salida de `npm run harness:verify`, iteraciones si hubo `[FAIL]`, conteo
+8. **Verificación Nivel A:** salida de `pnpm run harness:verify`, iteraciones si hubo `[FAIL]`, conteo
    de advertencias de deuda vs. el baseline vigente y cobertura medida vs. el piso.
 9. **Prueba Nivel B:** qué caso, qué comando, contra qué base, resultado (o "pendiente de ejecutar
    por: \<persona/rol\>").

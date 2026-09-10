@@ -34,7 +34,7 @@
 
 ## Verificación
 
-- `npm run harness:verify`: —
+- `pnpm run harness:verify`: —
 - Advertencias de deuda vs. baseline (`docs/verifications.md` §4): —
 - Cobertura vs. piso (`rules.cobertura_minima`): —
 - **Nivel B declarado:** no

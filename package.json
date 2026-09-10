@@ -4,9 +4,10 @@
   "description": "API de consulta y administracion del arancel: capitulos, partidas, subpartidas y aranceles con sus sinonimos. Migracion de AranCode (CodeIgniter 4 + MySQL) a NestJS 12 + TypeORM/PostgreSQL.",
   "private": true,
   "license": "UNLICENSED",
+  "packageManager": "pnpm@12.3.4",
   "engines": {
     "node": ">=24.15.0",
-    "npm": ">=10.0.0"
+    "pnpm": ">=12.0.0"
   },
   "scripts": {
     "build": "nest build",
@@ -39,6 +40,7 @@
     "bcrypt": "^6.0.0",
     "better-auth": "^1.7.4",
     "exceljs": "^4.4.0",
+    "express": "^5.2.1",
     "helmet": "^8.3.0",
     "pg": "^8.23.0",
     "reflect-metadata": "^0.2.2",
@@ -73,15 +75,8 @@
     "ts-loader": "^9.6.2",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
-    "typescript": "~6.0.3",
+    "typescript": "catalog:",
     "typescript-eslint": "^8.70.0"
-  },
-  "overrides": {
-    "@nestjs/cli": {
-      "typescript": "$typescript"
-    },
-    "multer": "^2.3.0",
-    "uuid": "^11.1.0"
   },
   "jest": {
     "moduleFileExtensions": [

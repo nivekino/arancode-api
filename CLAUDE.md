@@ -61,7 +61,7 @@ pending ─→ [planner si needs_design] ─→ (implementer fase RED) ─→ re
    baseline, piso de cobertura), `progress/current.md` (sesión activa), `progress/history.md`
    (cerrado). Una sesión nueva reconstruye dónde iba leyendo disco.
 2. **"Hecho" se demuestra, no se declara.** Gate de **dos niveles**: Nivel A automático
-   (`npm run harness:verify`: estructura + typecheck + lint + build + jest + cobertura, ejecutable y
+   (`pnpm run harness:verify`: estructura + typecheck + lint + build + jest + cobertura, ejecutable y
    determinista) + Nivel B manual (lo que el script no puede probar: comportamiento contra PostgreSQL
    real). **El Nivel B no se sustituye, se declara.**
 3. **La prueba se escribe antes del código y se demuestra en rojo.** Un test escrito después de que el
@@ -77,7 +77,7 @@ cualquier rojo es error.
 ## Protocolo de arranque
 
 1. Lee `AGENTS.MD` (mapa de navegación / qué leer y cuándo).
-2. Corre `npm run harness:verify`. Si falla, **detente y reporta** antes de avanzar.
+2. Corre `pnpm run harness:verify`. Si falla, **detente y reporta** antes de avanzar.
 3. Compara las advertencias de deuda contra el baseline vigente de `docs/verifications.md` sección 4.
    ⚠️ **No lo cites de memoria.** Más advertencias que el baseline = algo nuevo se introdujo.
 4. Revisa `progress/current.md` y `feature_list.json`. Si hay una feature activa, **retómala**.
@@ -116,7 +116,7 @@ cualquier rojo es error.
 - **La entidad nunca sale por la API:** se mapea a DTO **enumerando lo que sale**, no quitando lo que no
   debe salir. Así una columna sensible nueva no se publica sola.
 - **`synchronize: false` siempre.** El esquema lo define `sql/001-esquema.sql`. Un cambio se aplica con
-  `npm run db:cargar -- --solo-esquema`.
+  `pnpm run db:cargar -- --solo-esquema`.
 - **TypeORM 1.x:** `select` como objeto por columna; `update`/`delete` con criterio vacío **lanzan**.
 - **Pruebas:** mocks tipados (`jest.Mocked<Pick<Servicio, 'metodo'>>`), sin `any`, sin `.only`, un
   `expect` sobre el resultado en cada `it()`, sin `expect` condicionales. Lo vigila el linter.
@@ -149,11 +149,11 @@ cualquier rojo es error.
 
 ## Verificación
 
-- `npm run harness:verify` — Nivel A completo: estructura + toolsets + trazabilidad + evidencia RED +
+- `pnpm run harness:verify` — Nivel A completo: estructura + toolsets + trazabilidad + evidencia RED +
   build + typecheck + lint + jest + cobertura.
-- `npm run harness:estructura` — sólo estructura, rápido y sin `node_modules`. **No cierra una
+- `pnpm run harness:estructura` — sólo estructura, rápido y sin `node_modules`. **No cierra una
   feature:** el Nivel A queda incompleto.
-- `npm run test:e2e:docker` — **Nivel B** contra el PostgreSQL 17 desechable de `compose.yaml`.
+- `pnpm run test:e2e:docker` — **Nivel B** contra el PostgreSQL 17 desechable de `compose.yaml`.
   ⚠️ **Nunca lo apuntes a una base con los datos migrados.**
 - **Node 24 LTS es el piso** (`engines` + `.npmrc` con `engine-strict`; lo verifica el CHECK 2 como
   error). Node 26 entra a LTS el 2026-10-28.

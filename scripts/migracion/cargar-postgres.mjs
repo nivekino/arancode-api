@@ -2,13 +2,13 @@
 /**
  * Carga el esquema y los datos convertidos en PostgreSQL, en el orden correcto.
  *
- *   npm run db:cargar                # esquema + datos + indices
- *   npm run db:cargar -- --solo-esquema
- *   npm run db:cargar -- --sin-datos  # esquema + indices, sin los datos migrados
+ *   pnpm run db:cargar                # esquema + datos + indices
+ *   pnpm run db:cargar -- --solo-esquema
+ *   pnpm run db:cargar -- --sin-datos  # esquema + indices, sin los datos migrados
  *
  * Orden, y por que importa:
  *   1. sql/001-esquema.sql          tablas, llaves y restricciones
- *   2. sql/salida/003-datos.sql     datos (los genera npm run db:convertir)
+ *   2. sql/salida/003-datos.sql     datos (los genera pnpm run db:convertir)
  *   3. sql/002-indices-busqueda.sql indices GIN de trigramas
  *
  * Los indices van AL FINAL a proposito: construirlos antes obliga a PostgreSQL a
@@ -77,7 +77,7 @@ for (const a of archivos) {
   if (!existsSync(a.ruta)) {
     fallo(`No existe ${a.ruta}`);
     if (a.requiereConvertir) {
-      console.log(`${C.gray}Generalo antes con: npm run db:convertir${C.reset}`);
+      console.log(`${C.gray}Generalo antes con: pnpm run db:convertir${C.reset}`);
     }
     process.exit(1);
   }

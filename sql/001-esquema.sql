@@ -23,7 +23,7 @@
 --
 -- Ejecucion:
 --   psql -f sql/001-esquema.sql -d arancode
---   psql -f sql/salida/003-datos.sql -d arancode      (lo genera npm run db:convertir)
+--   psql -f sql/salida/003-datos.sql -d arancode      (lo genera pnpm run db:convertir)
 --   psql -f sql/002-indices-busqueda.sql -d arancode
 --
 -- Idempotente: se puede volver a correr sobre una base ya creada.
@@ -38,8 +38,12 @@
 --          ("PESCADOS Y CRUSTACEOS" debe encontrar "CRUSTACEOS" con acento). Sin
 --          esta extension esa normalizacion tendria que hacerse en JavaScript
 --          sobre los 11,340 registros, o no funcionaria del lado del servidor.
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
-CREATE EXTENSION IF NOT EXISTS unaccent;
+-- El esquema va EXPLICITO: `arancode_normalizar()` de abajo califica el
+-- diccionario como `public.unaccent`, y esa calificacion solo es correcta si la
+-- extension esta de verdad en `public`. Sin `WITH SCHEMA` se instalaria en el
+-- primer esquema del search_path de quien corra el archivo.
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
 
 -- -----------------------------------------------------------------------------
 -- Normalizacion de texto para busqueda
@@ -52,13 +56,22 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 --
 -- Si se cambia esta funcion hay que RECONSTRUIR los indices que la usan: el
 -- indice guarda el resultado, no la llamada.
+--
+-- ⚠️ El diccionario y la funcion van CALIFICADOS con `public.`, y no es adorno.
+-- `CREATE INDEX` evalua la expresion con el search_path reducido a `pg_catalog`
+-- — una proteccion de PostgreSQL contra el secuestro de search_path —, asi que
+-- un `'unaccent'::regdictionary` sin calificar no resuelve y el indice falla con
+-- `text search dictionary "unaccent" does not exist ... during inlining`.
+-- Lo enganoso es que la funcion SI funciona en una sesion normal, donde el
+-- search_path incluye `public`: el fallo aparece solo al crear el indice.
+-- Medido en el Nivel B el 2026-09-10; ver docs/verifications.md seccion 5.
 CREATE OR REPLACE FUNCTION arancode_normalizar(txt text)
 RETURNS text
 LANGUAGE sql
 IMMUTABLE
 PARALLEL SAFE
 STRICT
-AS 'SELECT lower(unaccent(''unaccent''::regdictionary, txt))';
+AS 'SELECT lower(public.unaccent(''public.unaccent''::regdictionary, txt))';
 
 -- =============================================================================
 -- 1. Autenticacion (better-auth)

@@ -32,7 +32,7 @@ origen y su evidencia en los datos están en [`00-analisis-origen.md`](00-analis
 | `firebase/php-jwt` + `ramsey/uuid` | `better-auth` | |
 | MySQL / MyISAM | PostgreSQL | Llaves foráneas que **sí** se aplican, `pg_trgm`, `unaccent` |
 | Migraciones de CodeIgniter (tabla `migrations`) | `sql/001-esquema.sql` + `sql/002-indices-busqueda.sql` | SQL versionado; `synchronize` apagado siempre |
-| *(sin equivalente)* | `sql/…/003-datos.sql` | Lo genera `npm run db:convertir` desde el volcado |
+| *(sin equivalente)* | `sql/…/003-datos.sql` | Lo genera `pnpm run db:convertir` desde el volcado |
 
 ---
 
@@ -194,20 +194,20 @@ Prefijo `/api`. Swagger en `/api/docs`. **Autenticación por cookie de sesión**
 ## 5. Cómo se pone en marcha
 
 ```bash
-npm ci
+pnpm install --frozen-lockfile
 cp .env.example .env                 # y edita AUTH_SECRET (mínimo 32 caracteres)
 
 docker compose up -d --wait db       # PostgreSQL desechable
-npm run db:convertir                 # volcado MySQL -> sql/salida/003-datos.sql
-npm run db:cargar                    # esquema + datos + índices
-npm run start:dev                    # http://localhost:3000/api/docs
+pnpm run db:convertir                 # volcado MySQL -> sql/salida/003-datos.sql
+pnpm run db:cargar                    # esquema + datos + índices
+pnpm run start:dev                    # http://localhost:3000/api/docs
 ```
 
 Verificación:
 
 ```bash
-npm run harness:verify               # Nivel A completo
-npm run test:e2e:docker              # Nivel B contra PostgreSQL real
+pnpm run harness:verify               # Nivel A completo
+pnpm run test:e2e:docker              # Nivel B contra PostgreSQL real
 ```
 
 ---

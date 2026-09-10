@@ -1,0 +1,89 @@
+# Configuracion de pnpm. Vive AQUI y no en package.json: desde pnpm 10 el campo
+# "pnpm" de package.json ya no se lee, y pnpm lo ignora con una advertencia que
+# es facil pasar por alto. Si estas claves vuelven a package.json, la instalacion
+# sigue funcionando y las decisiones de abajo dejan de aplicarse EN SILENCIO.
+#
+# No hay paquetes en "packages": este repositorio no es un monorepo. El archivo
+# existe solo porque es el lugar donde pnpm lee su configuracion.
+
+# --- Catalogo de versiones ----------------------------------------------------
+# UNICA fuente de la version de TypeScript: la usan devDependencies de
+# package.json ("typescript": "catalog:") y el override de @nestjs/cli de abajo.
+# Antes esto se hacia con "$typescript", que pnpm 12 marca como obsoleto.
+#
+# El techo lo pone typescript-eslint (peer <6.1.0), NO el compilador: existe
+# TypeScript 7. Ver docs/verifications.md seccion 6.2.
+catalog:
+  typescript: ~6.0.3
+
+# --- Versiones forzadas -------------------------------------------------------
+# La linea base es 0 vulnerabilidades (docs/verifications.md seccion 6.3). Estos
+# tres overrides son lo que la mantiene. Antes de quitar uno, revisa si el
+# paquete padre ya subio su propia dependencia.
+overrides:
+  # @nestjs/platform-express 12.0.1 fija multer 2.2.0 exacto, que arrastra 6
+  # avisos ALTOS. La importacion de Excel ES el camino de codigo de multer, asi
+  # que aqui no aplica "no nos afecta".
+  multer: ^2.3.0
+
+  # exceljs trae uuid 8 (2 avisos moderados). Verificado que exceljs sigue
+  # escribiendo y leyendo un .xlsx real con uuid 11.
+  uuid: ^11.1.0
+
+  # El CLI de Nest declara un rango de TypeScript propio; sin esto se instala una
+  # segunda copia y el build compila con un compilador distinto al del typecheck
+  # — y el gate se pone verde con dos compiladores diferentes. El "catalog:"
+  # apunta al catalogo de arriba, que es la unica fuente de la version.
+  '@nestjs/cli>typescript': 'catalog:'
+
+# --- Scripts de instalacion ---------------------------------------------------
+# pnpm 10+ NO ejecuta scripts de instalacion salvo que el paquete aparezca aqui
+# con `true`. Es una lista de DECISIONES por paquete, no una molestia que haya
+# que silenciar: NO corras `pnpm approve-builds` y aceptes todo.
+#
+# La clave es `allowBuilds`, no `onlyBuiltDependencies`: pnpm 12 ya no lee la
+# segunda y la ignora con una advertencia entre el ruido de la instalacion.
+allowBuilds:
+  # Modo watch del CLI de Nest (`pnpm start:dev`). Binario nativo.
+  '@parcel/watcher': true
+
+  # Binario nativo de bcrypt. De el depende el inicio de sesion: si no se
+  # construye, la instalacion pasa y la autenticacion falla en EJECUCION.
+  bcrypt: true
+
+  # Resolvedor nativo que usa el toolchain de ESLint.
+  unrs-resolver: true
+
+  # NEGADO A PROPOSITO. Entra por swagger-ui-dist <- @nestjs/swagger, y su
+  # script de instalacion manda telemetria a un tercero. Swagger funciona igual
+  # sin el: se comprueba con el smoke de /api/docs en CI. No lo pongas en true.
+  '@scarf/scarf': false
+
+# --- Excepciones a la politica de antiguedad minima ---------------------------
+# pnpm rechaza paquetes publicados hace menos de 24 h: una version recien salida
+# es el blanco preferido de un ataque a la cadena de suministro (token robado ->
+# publicacion maliciosa -> la instala todo el mundo antes de que alguien mire).
+#
+# Estas entradas la saltan, y NO las escribio una persona: las agrego pnpm al
+# instalar el 2026-09-10, el mismo dia en que se publicaron better-auth 1.7.4
+# (11:36 UTC) y zod 4.6.1 (2026-09-09 21:50 UTC).
+#
+# Se mantienen porque la excepcion esta respaldada con evidencia, no por prisa:
+# las dos versiones traen atestacion de procedencia SLSA v1 y dos firmas del
+# registro, o sea que las construyo el CI del repositorio declarado y no una
+# maquina cualquiera con un token. Eso cubre justo el escenario que la politica
+# previene.
+#
+# SON TEMPORALES. En cuanto las versiones pasen las 24 h, este bloque completo
+# se BORRA y `pnpm install` sigue funcionando igual. Si sigue aqui semanas
+# despues, es deuda: quiere decir que nadie volvio a mirarlo.
+minimumReleaseAgeExclude:
+  - '@better-auth/core@1.7.4'
+  - '@better-auth/drizzle-adapter@1.7.4'
+  - '@better-auth/kysely-adapter@1.7.4'
+  - '@better-auth/memory-adapter@1.7.4'
+  - '@better-auth/mongo-adapter@1.7.4'
+  - '@better-auth/prisma-adapter@1.7.4'
+  - '@better-auth/telemetry@1.7.4'
+  - better-auth@1.7.4
+  - zod@4.6.1

@@ -8,7 +8,7 @@ objetivo (por `id` o `name`); si no, toma la `pending` de **menor `id`** (**nunc
 
 Actúa como el agente [`leader`](../agents/leader.md) y sigue su flujo:
 
-1. **Arranque:** corre `npm run harness:verify`. Si `[FAIL]`, detente y reporta. Compara las
+1. **Arranque:** corre `pnpm run harness:verify`. Si `[FAIL]`, detente y reporta. Compara las
    advertencias de deuda contra el baseline vigente de `docs/verifications.md` sección 4 — **no lo
    cites de memoria**; más advertencias que el baseline = algo nuevo se introdujo, investígalo antes
    de avanzar.
@@ -48,7 +48,7 @@ Actúa como el agente [`leader`](../agents/leader.md) y sigue su flujo:
 
 8. **Cierre:**
    - **APROBADO:** `status = done`, mueve el resumen a `progress/history.md`, resetea
-     `progress/current.md`, corre `npm run harness:verify` → `[OK]`. Si se resolvió una advertencia del
+     `progress/current.md`, corre `pnpm run harness:verify` → `[OK]`. Si se resolvió una advertencia del
      baseline o el gate informó holgura de cobertura, actualiza `docs/verifications.md` sección 4 **y**
      `feature_list.json` en esta misma pasada.
    - **RECHAZADO:** regresa la feature a `green`, resume los cambios requeridos y pregunta si reintenta

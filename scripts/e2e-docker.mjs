@@ -3,8 +3,8 @@
  * Nivel B local en un paso: levanta el PostgreSQL DESECHABLE de compose.yaml, corre la suite
  * e2e (test/app.e2e-spec.ts) contra el y lo apaga borrando sus datos.
  *
- *   npm run test:e2e:docker           # up db -> e2e -> down -v
- *   npm run test:e2e:docker -- --keep # deja la base arriba para B1/B3-B7 manuales
+ *   pnpm run test:e2e:docker           # up db -> e2e -> down -v
+ *   pnpm run test:e2e:docker -- --keep # deja la base arriba para B1/B3-B7 manuales
  *
  * Por que un script de Node y no una linea en package.json: las variables de entorno
  * inline se escriben distinto en PowerShell, cmd y bash, y este repo se opera en los
@@ -49,6 +49,19 @@ const up = correr('docker', ['compose', 'up', '-d', '--wait', 'db']);
 if (up !== 0) {
   console.error('[FAIL] No se pudo levantar PostgreSQL. Esta Docker Desktop encendido?');
   process.exit(up);
+}
+
+// El esquema PRIMERO. La base de compose.yaml usa tmpfs: nace VACIA cada vez, y ni la
+// suite ni la aplicacion crean tablas (`synchronize: false` siempre). Sin este paso Jest
+// falla con `relation "auth_user" does not exist`, que parece un error de la suite y en
+// realidad es una base sin esquema. `--sin-datos` aplica DDL + indices y no carga los
+// 11,306 aranceles migrados: la suite se siembra sus propias filas.
+console.log('==> esquema e indices sobre la base desechable (sin datos migrados)');
+const esquema = correr(process.execPath, ['scripts/migracion/cargar-postgres.mjs', '--sin-datos']);
+if (esquema !== 0) {
+  console.error('[FAIL] No se pudo aplicar el esquema. La suite no puede correr sin tablas.');
+  if (!KEEP) correr('docker', ['compose', 'down', '-v']);
+  process.exit(esquema);
 }
 
 // Misma invocacion que el script `test:e2e` de package.json (la bandera es la que permite a

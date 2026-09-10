@@ -10,6 +10,7 @@ Migración de **AranCode** (CodeIgniter 4 + MySQL/MyISAM) a **NestJS 12 + TypeOR
 | | |
 |---|---|
 | **Runtime** | Node 24 LTS (`.nvmrc`) · TypeScript 6.0 |
+| **Gestor** | pnpm 12 (fijado en `packageManager`; se activa con `corepack enable pnpm`) |
 | **Framework** | NestJS 12 · TypeORM 1.x · PostgreSQL 17 |
 | **Autenticación** | better-auth 1.7 (cookie de sesión) + plugin `admin` |
 | **Contratos** | zod 4 — validación, tipos y Swagger salen del mismo esquema |
@@ -21,19 +22,19 @@ Migración de **AranCode** (CodeIgniter 4 + MySQL/MyISAM) a **NestJS 12 + TypeOR
 ## Puesta en marcha
 
 ```bash
-npm ci
+pnpm install --frozen-lockfile
 cp .env.example .env          # y edita AUTH_SECRET (mínimo 32 caracteres)
 
 docker compose up -d --wait db   # PostgreSQL 17 desechable
-npm run db:convertir             # volcado MySQL -> sql/salida/003-datos.sql
-npm run db:cargar                # esquema + datos + índices de búsqueda
-npm run start:dev                # http://localhost:3000/api/docs
+pnpm run db:convertir             # volcado MySQL -> sql/salida/003-datos.sql
+pnpm run db:cargar                # esquema + datos + índices de búsqueda
+pnpm run start:dev                # http://localhost:3000/api/docs
 ```
 
-`npm run db:convertir` busca `../raulzpxr_arancode.sql` por omisión; se le puede pasar otra ruta:
+`pnpm run db:convertir` busca `../raulzpxr_arancode.sql` por omisión; se le puede pasar otra ruta:
 
 ```bash
-npm run db:convertir -- ruta/al/volcado.sql
+pnpm run db:convertir -- ruta/al/volcado.sql
 ```
 
 Su informe lista **cada fila descartada con su motivo**. Revísalo antes de cargar: los descartes son
@@ -45,15 +46,15 @@ decisiones del script, no errores.
 
 | Comando | Qué hace |
 |---|---|
-| `npm run start:dev` | API en modo watch |
-| `npm run harness:verify` | **Nivel A completo**: estructura + build + typecheck + lint + jest + cobertura |
-| `npm run harness:estructura` | Solo estructura (rápido). **No cierra una feature** |
-| `npm test` / `npm run test:cov` | Pruebas unitarias / con cobertura |
-| `npm run test:e2e:docker` | **Nivel B** contra PostgreSQL desechable |
-| `npm run lint` / `lint:check` | Autocorrige / verifica con `--max-warnings=0` |
-| `npm run typecheck` | `tsc --noEmit` sobre `src/` **y** `test/` |
-| `npm run db:convertir` | Volcado MySQL → SQL de datos de PostgreSQL |
-| `npm run db:cargar` | Aplica esquema, datos e índices (`--solo-esquema`, `--sin-datos`) |
+| `pnpm run start:dev` | API en modo watch |
+| `pnpm run harness:verify` | **Nivel A completo**: estructura + build + typecheck + lint + jest + cobertura |
+| `pnpm run harness:estructura` | Solo estructura (rápido). **No cierra una feature** |
+| `pnpm test` / `pnpm run test:cov` | Pruebas unitarias / con cobertura |
+| `pnpm run test:e2e:docker` | **Nivel B** contra PostgreSQL desechable |
+| `pnpm run lint` / `lint:check` | Autocorrige / verifica con `--max-warnings=0` |
+| `pnpm run typecheck` | `tsc --noEmit` sobre `src/` **y** `test/` |
+| `pnpm run db:convertir` | Volcado MySQL → SQL de datos de PostgreSQL |
+| `pnpm run db:cargar` | Aplica esquema, datos e índices (`--solo-esquema`, `--sin-datos`) |
 
 ---
 
@@ -114,8 +115,8 @@ Tres cosas fallan **en silencio** en este repositorio. La lista completa (veinte
 
 El repositorio usa un **gate de dos niveles**:
 
-- **Nivel A** (`npm run harness:verify`): automático, determinista, es la puerta que nunca se salta.
-- **Nivel B** (`npm run test:e2e:docker`): comportamiento contra PostgreSQL real. No se sustituye con
+- **Nivel A** (`pnpm run harness:verify`): automático, determinista, es la puerta que nunca se salta.
+- **Nivel B** (`pnpm run test:e2e:docker`): comportamiento contra PostgreSQL real. No se sustituye con
   mocks; se **declara** en `progress/impl_<name>.md`.
 
 `[OK]` no significa "probado": significa "el Nivel A pasó".

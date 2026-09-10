@@ -32,7 +32,7 @@ enfocadas cuando convenga.
 ### 1. Arranque
 
 1. Lee [AGENTS.MD](../../AGENTS.MD) y [CHECKPOINTS.MD](../../CHECKPOINTS.MD).
-2. Corre el gate: `npm run harness:verify`. Si da `[FAIL]`, **detente y reporta**: no se trabaja sobre
+2. Corre el gate: `pnpm run harness:verify`. Si da `[FAIL]`, **detente y reporta**: no se trabaja sobre
    un entorno roto. El gate corre estructura, build, typecheck, lint, jest y cobertura, y **entiende la
    fase RED**: con una feature en `red` debe seguir dando `[OK]` (tolera fallos solo dentro de la
    batería declarada). Un `[FAIL]` en `red` significa que algo se rompió fuera de la batería.
@@ -112,7 +112,7 @@ alcance se decide de verdad. Un test que nadie revisó define el comportamiento 
   1. Cambia el `status` de la feature a `done` en `feature_list.json`.
   2. Mueve un resumen de `progress/current.md` a `progress/history.md` (append-only).
   3. Resetea `progress/current.md` a su plantilla vacía.
-  4. Corre `npm run harness:verify` una vez más → debe dar `[OK]`.
+  4. Corre `pnpm run harness:verify` una vez más → debe dar `[OK]`.
   5. Si el cambio resolvió una advertencia del baseline, **actualiza el baseline** en
      [docs/verifications.md](../../docs/verifications.md) sección 4 **y** en `feature_list.json`
      (`rules.baseline_advertencias`), en esta misma pasada. Lo mismo si el gate informó **holgura de

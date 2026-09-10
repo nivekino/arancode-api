@@ -40,7 +40,7 @@
     "isolatedModules": true,
     "outDir": "./dist",
     // Explícito a propósito: fija el layout de `dist/` (dist/main.js, no
-    // dist/src/main.js) para que `npm run start:prod` -> `node dist/main` siga
+    // dist/src/main.js) para que `pnpm run start:prod` -> `node dist/main` siga
     // resolviendo. Desde TypeScript 6 el valor por omisión es el directorio del
     // tsconfig, así que sin declararlo la salida se movería en silencio.
     "rootDir": "./src",

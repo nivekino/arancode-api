@@ -1,7 +1,7 @@
 # Gate del harness en CI, sobre la version de Node acordada en .nvmrc.
 #
 # Tres trabajos independientes:
-#   nivel-a      La misma verificacion que corre cada agente en local (npm run harness:verify).
+#   nivel-a      La misma verificacion que corre cada agente en local (pnpm run harness:verify).
 #                Es la puerta que nunca se salta.
 #   nivel-b-e2e  La suite e2e (test/app.e2e-spec.ts) contra un PostgreSQL 17 efimero del propio
 #                runner, con el esquema y los indices ya aplicados. Cubre B2, B3, B5, B6 y B7.
@@ -31,12 +31,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # pnpm ANTES de setup-node: la cache de setup-node necesita preguntarle a
+      # pnpm donde tiene su store, y sin el binario no puede.
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run harness:verify
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run harness:verify
 
   nivel-b-e2e:
     runs-on: ubuntu-latest
@@ -66,17 +69,20 @@ jobs:
       CORS_ORIGINS: http://localhost:5173
     steps:
       - uses: actions/checkout@v4
+      # pnpm ANTES de setup-node: la cache de setup-node necesita preguntarle a
+      # pnpm donde tiene su store, y sin el binario no puede.
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       # El esquema PRIMERO: la suite no lo crea, y con `synchronize: false` la
       # aplicacion tampoco. Sin este paso los tests fallan con "relation does
       # not exist" y parece un problema de la suite.
       - name: Aplicar el esquema y los indices (sin datos)
-        run: npm run db:cargar -- --sin-datos
-      - run: npm run test:e2e
+        run: pnpm run db:cargar -- --sin-datos
+      - run: pnpm run test:e2e
 
   docker-smoke:
     runs-on: ubuntu-latest
@@ -115,13 +121,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # pnpm ANTES de setup-node: la cache de setup-node necesita preguntarle a
+      # pnpm donde tiene su store, y sin el binario no puede.
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       # La linea base es 0 vulnerabilidades, y se mantiene con dos `overrides`
       # justificados en docs/verifications.md seccion 6.3. Si esto se pone rojo,
       # revisa si un paquete dejo de fijar su dependencia antes de quitar el override.
-      - name: npm audit sin vulnerabilidades
-        run: npm audit --audit-level=low
+      - name: pnpm audit sin vulnerabilidades
+        run: pnpm audit --audit-level=low

@@ -19,7 +19,7 @@ export interface ErrorDeValidacion {
  *
  * Es propio y no `nestjs-zod` por una razon verificable: ese paquete declara
  * `peerDependencies: { "@nestjs/common": "^10 || ^11" }` y este repo corre
- * NestJS 12. Con `engine-strict` y la resolucion de peers de npm, instalarlo es
+ * NestJS 12. Con `engine-strict` y la resolucion de peers de pnpm, instalarlo es
  * un conflicto declarado; forzarlo seria depender de que su integracion siga
  * funcionando por accidente. Lo que ese paquete aporta y aqui se necesita son
  * treinta lineas.

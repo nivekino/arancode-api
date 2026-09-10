@@ -68,7 +68,7 @@ una lectura.
 3. **El código destino real.** Ábrelo y localiza **por nombre** (clase, método, DTO, decorador) lo
    relevante. Ancla siempre por nombre, **nunca por número de línea**: cualquier inserción arriba los
    mueve.
-5. `progress/history.md` — decisiones ya cerradas. **No re-litigues** lo que ya se decidió ahí.
+4. `progress/history.md` — decisiones ya cerradas. **No re-litigues** lo que ya se decidió ahí.
 
 ## Acoplamientos ocultos de ESTE proyecto (revísalos uno por uno)
 

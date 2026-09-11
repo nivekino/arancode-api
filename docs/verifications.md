@@ -130,7 +130,7 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 | **Errores** | 0 |
 | **Advertencias de entorno** (no cuentan) | sin feature activa (según el momento del ciclo) |
 | **Piso de cobertura** (`rules.cobertura_minima`) | líneas **80** · sentencias **80** · funciones **71** · ramas **62** |
-| **Cobertura medida** | líneas **84.42** · sentencias **83.67** · funciones **75** · ramas **66.23** (202 pruebas en 17 suites) |
+| **Cobertura medida** | líneas **84.8** · sentencias **83.95** · funciones **74.55** · ramas **66.33** (217 pruebas en 18 suites) |
 | **Vulnerabilidades de `pnpm audit`** | **0** (ver §6.2) |
 
 ### Histórico de la línea base
@@ -138,6 +138,7 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 | Fecha | Cobertura medida (líneas/sentencias/funciones/ramas) | Piso resultante | Motivo |
 |---|---|---|---|
 | 2026-09-10 | 84.42 / 83.67 / 75 / 66.23 | 80 / 80 / 71 / 62 | Base del producto (feature #1) |
+| 2026-09-11 | 84.8 / 83.95 / 74.55 / 66.33 | 80 / 80 / 71 / 62 (sin cambio) | Alta de usuarios (feature #4). Holgura de 4.8 puntos en líneas: menor que los 5 que pide esta sección para subir el piso. |
 
 ### Qué queda sin cubrir, y por qué
 

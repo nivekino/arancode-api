@@ -5,6 +5,64 @@ Archivo **append-only**. Se escribe al cerrar una feature, moviendo aquí el res
 
 ---
 
+## 2026-09-11 — Feature #4: `alta_de_usuarios_desde_la_aplicacion` → `done`
+
+Las rutas del plugin `admin` de better-auth ya existían y ya funcionaban. Lo que no existía era forma
+de usarlas: **las sirve el handler de better-auth como middleware de Express, no pasan por el
+enrutador de NestJS, y por eso no aparecen en `/api/docs`**. Un contrato que no está escrito en ningún
+lado es un contrato que cada consumidor adivina. Hoy las cuentas se creaban a mano en la base.
+
+### Qué se entregó
+
+Cuatro endpoints que son una **fachada delgada**: validan con zod, documentan en Swagger, y delegan
+en `auth.api.*` reenviando las cabeceras de la petición.
+
+| Método | Ruta |
+|---|---|
+| `POST` | `/api/users` |
+| `POST` | `/api/users/:id/ban` |
+| `DELETE` | `/api/users/:id/ban` |
+| `PATCH` | `/api/users/:id/role` |
+
+### La regla que sostiene todo
+
+**La escritura la hace better-auth, no el repositorio.** Un usuario creado con `repository.save()`
+queda sin fila en `auth_account`, o sea sin credencial: se crea sin error, aparece en el listado, y
+no puede iniciar sesión nunca. El fallo no se ve al crearlo — se ve cuando la persona intenta entrar.
+Hay una prueba que verifica que el repositorio **no** se usa para eso.
+
+Lo mismo con `banned`: escribir la columna marca la fila, pero quien lo hace cumplir al iniciar sesión
+es el plugin.
+
+### Decisiones que conviene no re-litigar
+
+- **Doble barrera a propósito.** `RolesGuard` comprueba el rol y better-auth lo vuelve a comprobar con
+  las cabeceras reenviadas. Si alguien quitara el `@Roles` de un endpoint, la segunda sigue ahí.
+- **`username` se escribe después del alta.** Es `input: false` en better-auth, así que la librería no
+  lo acepta en el cuerpo. Es opcional porque es UNIQUE: un alta que falla por un campo de presentación
+  es peor que un usuario sin él.
+- **El tipo de `role` del plugin miente.** Declara `'user' | 'admin'` — sus roles por omisión, no los
+  de este dominio. Se castea en dos sitios, comentado; la autoridad es el CHECK `ck_auth_user_role`.
+- **No entra borrar usuarios, ni fijar la contraseña de otro, ni impersonar.** Los motivos están en
+  `progress/design_alta_de_usuarios_desde_la_aplicacion.md`.
+
+### Verificación
+
+Nivel A en verde: `tsc` sin errores, `eslint --max-warnings=0` limpio, **217/217 pruebas en 18
+suites**. Cobertura **84.8 / 83.95 / 74.55 / 66.33**; el piso **no se mueve** porque la holgura (4.8
+puntos en líneas) es menor que los 5 que pide §4.
+
+Nivel B: **tres casos nuevos declarados y NO ejecutados** — B8 (el usuario creado inicia sesión de
+verdad), B9 (el vetado deja de entrar de inmediato) y B10 (un `client` recibe 403 en los cuatro
+endpoints). Son justo lo que los mocks no pueden probar.
+
+### Efecto en el otro repositorio
+
+Esto desbloquea la feature #4 de `arancode-web` (`pantalla_de_usuarios`), que estaba `blocked`
+esperando este contrato.
+
+---
+
 ## 2026-09-10 — Feature #1: `base_del_producto` → `done`
 
 Base del producto sobre NestJS 12 + TypeORM/PostgreSQL, con better-auth y contratos en zod.

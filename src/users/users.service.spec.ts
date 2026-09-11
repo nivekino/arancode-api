@@ -3,6 +3,7 @@ import type { Repository } from 'typeorm';
 import { UserRole } from './enums/user-role.enum';
 import type { User } from './entities/user.entity';
 import { UsersService } from './users.service';
+import type { Auth } from '../auth/auth.config';
 
 type RepositorioMock = jest.Mocked<Pick<Repository<User>, 'findOne' | 'find'>>;
 
@@ -36,7 +37,10 @@ describe('UsersService', () => {
 
   beforeEach(() => {
     repo = { findOne: jest.fn(), find: jest.fn() };
-    servicio = new UsersService(repo as unknown as Repository<User>);
+    // El segundo argumento es la instancia de better-auth. Estas pruebas solo
+    // ejercitan la LECTURA, que no la toca: un objeto vacio deja claro que
+    // ninguna ruta de aqui debe llamarla.
+    servicio = new UsersService(repo as unknown as Repository<User>, {} as unknown as Auth);
   });
 
   describe('perfil', () => {

@@ -3,8 +3,19 @@
   "description": "API de consulta y administracion del arancel aduanero: capitulos, partidas, subpartidas y aranceles con sus sinonimos. NestJS 12 + TypeORM 1.x/PostgreSQL, con better-auth y contratos declarados en zod. Las verificaciones y sus mediciones estan en docs/verifications.md.",
   "rules": {
     "una_feature_a_la_vez": "Solo una feature puede estar en un estado activo (red, green, in_review).",
-    "estados_validos": ["pending", "red", "green", "in_review", "done", "blocked"],
-    "estados_activos": ["red", "green", "in_review"],
+    "estados_validos": [
+      "pending",
+      "red",
+      "green",
+      "in_review",
+      "done",
+      "blocked"
+    ],
+    "estados_activos": [
+      "red",
+      "green",
+      "in_review"
+    ],
     "ciclo": "pending -> [planner si needs_design] -> (implementer fase RED) -> red -> PUERTA HUMANA -> (implementer fase GREEN) -> green -> [reviewer] -> in_review -> done",
     "tdd_obligatorio": "Toda feature nace con tdd: true (lo exige el CHECK 3e). La prueba se escribe ANTES del codigo y se demuestra en rojo. La evidencia RED (salida de Jest fallando) se pega en progress/impl_<name>.md y debe mencionar cada archivo de la bateria. Un test escrito despues de que el codigo ya pasa no demuestra nada.",
     "red_modo": "Como se demostro el rojo. 'nuevo' (por omision): la bateria FALLA en disco y el gate tolera fallos de typecheck, lint y jest SOLO en los archivos del tdd_contract. 'caracterizacion': el comportamiento ya existia, la bateria pasa en disco y el rojo se demostro rompiendo el codigo a proposito (mutacion) antes de restaurarlo; la Evidencia RED describe esa mutacion.",
@@ -228,7 +239,87 @@
       "needs_design": true,
       "needs_design_motivo": "D2 - contrato publico nuevo. D3 - toca autenticacion y autorizacion. D6 - maneja correos y credenciales de personas.",
       "tdd": true,
-      "status": "pending"
+      "status": "done",
+      "red_modo": "nuevo",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "crea al usuario con better-auth y no escribiendo la tabla",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Un usuario escrito con el repositorio queda sin fila en auth_account: se crea sin error y no puede iniciar sesion nunca."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "reenvia las cabeceras de la peticion para que better-auth vea la sesion",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Sin las cabeceras better-auth responde 401 y el error se lee como un problema de sesion de quien da de alta."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "guarda el username despues del alta, porque better-auth no lo acepta",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "username es input:false en auth.config.ts. Escribirlo aparte es seguro: es presentacion, no credencial."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B8 - el usuario creado inicia sesion contra PostgreSQL real",
+          "archivo": "progress/impl_alta_de_usuarios_desde_la_aplicacion.md",
+          "nota": "Lo que los mocks no pueden probar: que auth_account quedo con la credencial en el formato correcto."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "veta con better-auth, que es quien lo hace cumplir al iniciar sesion",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Escribir la columna banned a mano marca la fila pero no la hace cumplir en ningun punto de entrada."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "reactivar quita el veto por la misma via",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "La contraparte del veto, por la misma via que lo puso."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "el endpoint %s exige rol de administrador",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Un endpoint de escritura al que se le olvide @Roles(Admin) compila, pasa los tests de delegacion y queda abierto."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "declara SessionGuard antes de RolesGuard",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Con el orden invertido RolesGuard corre sin usuario en el request y no hay rol que comprobar."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "cambia el rol con better-auth y rechaza uno que la base no acepta",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "El CHECK ck_auth_user_role solo acepta admin o client; otro valor vuelve como 23514, que se lee como error del motor."
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "cada endpoint de administracion declara su operacion en Swagger",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Es el criterio entero: las rutas del plugin admin no pasan por el enrutador de NestJS y por eso no salen en /api/docs."
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "devuelve solo los campos del esquema, sin credencial",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "El esquema enumera lo que SALE. Copiar el objeto de la libreria haria salir cualquier columna que agregue una version futura."
+        }
+      ]
     },
     {
       "id": 5,

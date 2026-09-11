@@ -1,9 +1,9 @@
 {
   "name": "arancode-api",
-  "version": "0.1.0",
-  "description": "API de consulta y administracion del arancel: capitulos, partidas, subpartidas y aranceles con sus sinonimos. Migracion de AranCode (CodeIgniter 4 + MySQL) a NestJS 12 + TypeORM/PostgreSQL.",
+  "version": "0.2.0",
+  "description": "API de consulta y administracion del arancel: capitulos, partidas, subpartidas y aranceles con sus sinonimos. NestJS 12 + TypeORM/PostgreSQL.",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "packageManager": "pnpm@12.3.4",
   "engines": {
     "node": ">=24.15.0",
@@ -27,8 +27,7 @@
     "test:e2e:docker": "node scripts/e2e-docker.mjs",
     "harness:verify": "node scripts/harness/verify.mjs",
     "harness:estructura": "node scripts/harness/verify.mjs --estructura",
-    "db:convertir": "node scripts/migracion/mysql-a-postgres.mjs",
-    "db:cargar": "node scripts/migracion/cargar-postgres.mjs"
+    "db:cargar": "node scripts/db/cargar.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

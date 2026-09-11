@@ -21,13 +21,12 @@ export interface TerminoFrecuente {
 }
 
 /**
- * Bitacora de busquedas. Porta `SearchesController::search` y `SearchesModel`.
+ * Bitacora de busquedas.
  *
- * En el origen el endpoint `POST /api/tariffs/search` **solo guardaba** el
- * termino: la busqueda de verdad la hacia el navegador sobre los 11,306
- * aranceles que ya tenia cargados. Aqui la escritura de la bitacora es un efecto
- * secundario de la busqueda real (TariffsService.buscar), no un endpoint aparte
- * que el front tiene que acordarse de llamar.
+ * La escritura es un efecto secundario de la busqueda real
+ * (`TariffsService.buscar`), no un endpoint aparte que el front tenga que
+ * acordarse de llamar: una bitacora que depende de que el cliente la invoque
+ * registra lo que el cliente quiera.
  */
 @Injectable()
 export class SearchesService {
@@ -51,8 +50,8 @@ export class SearchesService {
    * Terminos mas buscados que NO encontraron nada.
    *
    * Es el dato de negocio que la bitacora existe para dar: cada termino de esta
-   * lista es un sinonimo que hace falta capturar. Con el esquema del origen la
-   * consulta era imposible — no se guardaba el numero de resultados.
+   * lista es un sinonimo que hace falta capturar. Sin la columna `results` esta
+   * consulta es imposible.
    */
   async sinResultados(limite: number): Promise<TerminoFrecuente[]> {
     const filas = await this.searches

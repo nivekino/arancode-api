@@ -19,8 +19,8 @@ export class UsersController {
   @ApiOperation({
     summary: 'Perfil del usuario de la sesion',
     description:
-      'Porta GET /api/me del origen. Devuelve solo los campos declarados en el esquema, no la ' +
-      'fila completa menos la contraseña.',
+      'Devuelve solo los campos declarados en el esquema, no la fila completa menos la ' +
+      'contraseña.',
   })
   @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(perfilSchema) })
   @ApiResponse({ status: 401, description: 'Sesion ausente o expirada' })

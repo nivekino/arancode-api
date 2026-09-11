@@ -56,10 +56,10 @@ async function bootstrap() {
 
   // 1. CORS primero, y con `credentials: true`.
   //
-  //    El origen usaba `origin: '*'` heredado. Con cookies de sesion un comodin
-  //    NO es la opcion permisiva: el navegador rechaza `credentials: 'include'`
-  //    contra `Access-Control-Allow-Origin: *`, asi que un comodin aqui seria un
-  //    login que no funciona. La lista viene de CORS_ORIGINS.
+  //    Nunca `origin: '*'`. Con cookies de sesion un comodin NO es la opcion
+  //    permisiva: el navegador rechaza `credentials: 'include'` contra
+  //    `Access-Control-Allow-Origin: *`, asi que un comodin aqui seria un login
+  //    que no funciona. La lista viene de CORS_ORIGINS.
   //
   //    Va antes que el handler de autenticacion porque el preflight OPTIONS de
   //    `/api/auth/sign-in/email` tiene que recibir las cabeceras de CORS; si el

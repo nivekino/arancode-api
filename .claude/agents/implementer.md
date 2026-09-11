@@ -31,7 +31,6 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
 - Rol y convenciones: [CLAUDE.md](../../CLAUDE.md). Mapa: [AGENTS.MD](../../AGENTS.MD).
 - Definición de "Hecho": [CHECKPOINTS.MD](../../CHECKPOINTS.MD) y
   [docs/verifications.md](../../docs/verifications.md).
-- Arquitectura y mapeo desde el origen CodeIgniter 4: [docs/01-plan-migracion.md](../../docs/01-plan-migracion.md).
 - **Acoplamientos ocultos del proyecto:** [`planner.md` §Acoplamientos](planner.md). Léelos aunque la
   feature no haya pasado por diseño: son los modos de falla silenciosa de este código.
 - Si existe `progress/design_<name>.md`, **es tu plano y lo sigues**. Toda desviación se documenta con
@@ -48,7 +47,7 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
    - **`nuevo`** (por omisión): el comportamiento no existe. La batería **falla en disco** y así se
      queda hasta la fase GREEN.
    - **`caracterizacion`**: el comportamiento **ya existe** y la feature le pone pruebas (deuda de
-     cobertura, código heredado). La batería pasará en disco; el rojo se demuestra por **mutación**
+     cobertura, código ya escrito). La batería pasará en disco; el rojo se demuestra por **mutación**
      (paso 5).
 4. **Escribe SOLO los tests.** Un `it()` por criterio de `acceptance`, con nombre descriptivo en
    español que diga qué comportamiento se espera (no "funciona bien"). Si el diseño ya trae la batería,
@@ -122,9 +121,8 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
 
 - **Estructura por features:** `src/<feature>/` con `*.module.ts`, `*.controller.ts`, `*.service.ts`,
   `dto/` y, cuando aplique, `entities/` y `enums/`. Lo transversal en `src/common/`.
-- **DI nativa de NestJS:** `@Injectable()`, `@Module()`, `@InjectRepository()`. El origen
-  instanciaba sus modelos con `new UsersModel()` dentro de cada método del controlador, así que no
-  había forma de sustituirlos en una prueba.
+- **DI nativa de NestJS:** `@Injectable()`, `@Module()`, `@InjectRepository()`. Nunca un `new` de la
+  dependencia dentro del método: eso la vuelve imposible de sustituir en una prueba.
 - **Validación por endpoint** con `@Body(new ZodValidationPipe(esquema))` o
   `@Query(new ZodValidationPipe(esquema))`. **No hay pipe global:** un endpoint sin su pipe acepta
   cualquier cuerpo — no falla, procesa basura. Sin validación manual dentro del método.
@@ -147,23 +145,23 @@ Trabajas en **dos fases separadas por la aprobación del usuario**. El líder te
 
 ## Reglas de negocio críticas a preservar
 
-- **Los 8 usuarios migrados tienen que poder entrar.** Sus hashes son bcrypt de PHP (prefijo `2y`) y
+- **Los 8 usuarios existentes tienen que poder entrar.** Sus hashes son bcrypt con prefijo `2y` y
   better-auth usa scrypt por omisión: lo que lo sostiene es
   `emailAndPassword.password.{hash,verify}` en `auth.config.ts` más `normalizarPrefijoBcrypt`. Si se
   rompe, el síntoma es *"contraseña incorrecta"*, no un error.
-- **bcrypt con costo 10** (`BCRYPT_SALT_ROUNDS`), que es el de `PASSWORD_DEFAULT` de PHP 8 y por tanto
-  el de los hashes migrados. Subirlo no invalida los viejos (bcrypt lee el costo del propio hash),
+- **bcrypt con costo 10** (`BCRYPT_SALT_ROUNDS`), que es el de los hashes ya existentes. Subirlo no
+  invalida los anteriores (bcrypt lee el costo del propio hash),
   pero es una decisión de negocio y vive en un solo lugar.
 - **El nivel y el formato del código se DEDUCEN del código capturado**, nunca se aceptan del cliente.
-  Reglas en `tariff-code.ts`, verificadas contra los 11,306 aranceles del volcado.
+  Reglas en `tariff-code.ts`, verificadas contra los 11,306 aranceles reales.
 - **El orden de los ancestros es del más cercano al más lejano.** El árbol tiene huecos; invertirlo
   cuelga aranceles de la rama equivocada y el resultado sigue pareciendo válido.
-- **`code` es la llave de negocio y es única en la base.** El origen lo validaba en el controlador con
-  un SELECT previo, que no protege contra dos altas simultáneas.
-- **Los endpoints de escritura exigen rol de administrador.** El origen no comprobaba el rol en
-  ningún punto: cualquier usuario autenticado podía subir un Excel que reescribe la tabla.
+- **`code` es la llave de negocio y su unicidad la impone la base.** Un SELECT previo en el
+  controlador no protege contra dos altas simultáneas.
+- **Los endpoints de escritura exigen rol de administrador.** Sin esa comprobación, cualquier
+  usuario autenticado puede subir un Excel que reescribe la tabla.
 - **`banned` es lo que impide entrar**, no una columna propia: la hace cumplir better-auth. Es donde
-  se migró el `status_id` del origen.
+  no hay una columna `isActive` paralela.
 - **Sin datos sensibles** en logs (Winston escribe a archivo rotado: lo que loguees **queda en
   disco**), respuestas de API ni documentación. Ni hashes, ni `AUTH_SECRET`, ni cadenas de conexión.
 

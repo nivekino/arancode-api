@@ -55,9 +55,9 @@ if (up !== 0) {
 // suite ni la aplicacion crean tablas (`synchronize: false` siempre). Sin este paso Jest
 // falla con `relation "auth_user" does not exist`, que parece un error de la suite y en
 // realidad es una base sin esquema. `--sin-datos` aplica DDL + indices y no carga los
-// 11,306 aranceles migrados: la suite se siembra sus propias filas.
-console.log('==> esquema e indices sobre la base desechable (sin datos migrados)');
-const esquema = correr(process.execPath, ['scripts/migracion/cargar-postgres.mjs', '--sin-datos']);
+// 11,306 aranceles reales: la suite se siembra sus propias filas.
+console.log('==> esquema e indices sobre la base desechable (sin datos)');
+const esquema = correr(process.execPath, ['scripts/db/cargar.mjs', '--sin-datos']);
 if (esquema !== 0) {
   console.error('[FAIL] No se pudo aplicar el esquema. La suite no puede correr sin tablas.');
   if (!KEEP) correr('docker', ['compose', 'down', '-v']);

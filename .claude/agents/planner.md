@@ -36,7 +36,7 @@ Una feature necesita diseño (`needs_design: true` en `feature_list.json`) si cu
 |---|---|
 | **D1** | **Alcance amplio o ambiguo:** el usuario no entregó la especificación completa (rutas, DTOs, códigos de estado, reglas) y hay que inferir algo. |
 | **D2** | **Contrato público de la API:** endpoint nuevo, o cambio de ruta, verbo, DTO de entrada/salida o código de estado en uno existente. Rompe a los consumidores (app móvil, front) sin que el build ni los tests unitarios lo noten. |
-| **D3** | **Autenticación / autorización:** toca `src/auth/**`, la configuración de better-auth, los guards, los roles o el veto de usuarios. Es la regla crítica del repo y su modo de falla es silencioso en las dos direcciones: dejar a los 8 usuarios migrados fuera del sistema, o dejar escribir a quien no debe. |
+| **D3** | **Autenticación / autorización:** toca `src/auth/**`, la configuración de better-auth, los guards, los roles o el veto de usuarios. Es la regla crítica del repo y su modo de falla es silencioso en las dos direcciones: dejar a los 8 usuarios existentes fuera del sistema, o dejar escribir a quien no debe. |
 | **D4** | **Esquema de datos:** crea o modifica una entidad TypeORM, columna, índice, restricción o enum persistido — o toca `sql/001-esquema.sql`. Aquí el esquema lo define el SQL y `synchronize` está apagado: el diseño debe decir **cómo llega el cambio a la base** y si obliga a reconstruir los índices de trigramas. |
 | **D5** | **Transversal:** toca `src/common/**` (interceptor de respuesta, `HttpExceptionFilter`, logger de Winston). Un cambio ahí aplica a **todos** los endpoints a la vez, incluidos los que nadie volvió a probar. |
 | **D6** | **Datos sensibles:** el cambio hace que un dato de cliente (credenciales, identidad, contacto) entre o salga de un log, una respuesta de API, Swagger o un documento. |
@@ -64,19 +64,16 @@ una lectura.
 
 1. [CLAUDE.md](../../CLAUDE.md), [AGENTS.MD](../../AGENTS.MD), [CHECKPOINTS.MD](../../CHECKPOINTS.MD),
    [docs/verifications.md](../../docs/verifications.md).
-2. [docs/01-plan-migracion.md](../../docs/01-plan-migracion.md) — tabla de mapeo de arquitectura.
-   [docs/00-analisis-origen.md](../../docs/00-analisis-origen.md) si replicas lógica heredada del
-   origen CodeIgniter 4.
-3. La feature en `feature_list.json` (sus criterios de `acceptance`) y `progress/current.md`.
-4. **El código destino real.** Ábrelo y localiza **por nombre** (clase, método, DTO, decorador) lo
+2. La feature en `feature_list.json` (sus criterios de `acceptance`) y `progress/current.md`.
+3. **El código destino real.** Ábrelo y localiza **por nombre** (clase, método, DTO, decorador) lo
    relevante. Ancla siempre por nombre, **nunca por número de línea**: cualquier inserción arriba los
    mueve.
-5. `progress/history.md` — decisiones ya cerradas. **No re-litigues** lo que ya se decidió ahí.
+4. `progress/history.md` — decisiones ya cerradas. **No re-litigues** lo que ya se decidió ahí.
 
 ## Acoplamientos ocultos de ESTE proyecto (revísalos uno por uno)
 
-Verificados leyendo el código y los datos del volcado el **2026-09-10**, durante la migración desde
-AranCode. Si añades uno, cítalo con el archivo donde lo confirmaste.
+Verificados leyendo el código y los datos reales el **2026-09-10**. Si añades uno, cítalo con el
+archivo donde lo confirmaste.
 
 1. **⚠️ El más caro: better-auth es dueño de su esquema y NO pasa por TypeORM.** La librería arma su
    propio SQL con Kysely y consulta las columnas `auth_*` por su nombre **exacto en camelCase**
@@ -90,9 +87,9 @@ AranCode. Si añades uno, cítalo con el archivo donde lo confirmaste.
    tablas `auth_*` **no participan** de las transacciones de TypeORM. Una operación que deba ser
    atómica entre un usuario y un arancel no se puede escribir como una sola transacción, y creerlo es
    una corrupción silenciosa de datos.
-3. **`emailAndPassword.password.verify` con bcrypt es lo que sostiene la migración.** Los hashes de
-   los 8 usuarios del volcado son bcrypt de PHP (prefijo `2y`) y better-auth usa **scrypt** por
-   omisión. Si esa configuración se quita, los usuarios migrados dejan de poder entrar y el síntoma es
+3. **`emailAndPassword.password.verify` con bcrypt es lo que sostiene el login.** Los hashes de
+   los 8 usuarios existentes son bcrypt con prefijo `2y` y better-auth usa **scrypt** por
+   omisión. Si esa configuración se quita, esos usuarios dejan de poder entrar y el síntoma es
    *"contraseña incorrecta"* — no un error. Además `bcrypt.compare` de Node **devuelve false** (no
    lanza) ante un prefijo que no reconoce, de ahí `normalizarPrefijoBcrypt`.
 4. **El orden del middleware en [main.ts](../../src/main.ts).** La app arranca con
@@ -105,7 +102,7 @@ AranCode. Si añades uno, cítalo con el archivo donde lo confirmaste.
    El esquema lo define `sql/001-esquema.sql`, no las entidades: ahí viven la función
    `arancode_normalizar`, los índices GIN de trigramas, las extensiones y las columnas camelCase de
    better-auth. Con `synchronize` activo TypeORM "corregiría" esas diferencias y **borraría** las
-   columnas que no reconoce, sobre una base con los 11,306 aranceles migrados. Todo cambio de esquema
+   columnas que no reconoce, sobre una base con los 11,306 aranceles cargados. Todo cambio de esquema
    se aplica con `pnpm run db:cargar -- --solo-esquema` y **el diseño debe decir cómo llega a
    producción**.
 6. **La normalización de búsqueda vive en DOS lados y tiene que coincidir.**
@@ -126,11 +123,11 @@ AranCode. Si añades uno, cítalo con el archivo donde lo confirmaste.
    esquema del contrato. Un endpoint nuevo sin su pipe acepta **cualquier cuerpo**: no falla, procesa
    basura. (`nestjs-zod` no se usa: declara `@nestjs/common ^10 || ^11` y aquí corre NestJS 12.)
 10. **El nivel del arancel se DEDUCE del código, nunca se acepta del cliente.** Las reglas están
-    **solo** en [tariff-code.ts](../../src/tariffs/tariff-code.ts). El origen aceptaba `level` del
-    cuerpo de la petición, así que se podía guardar un código de 11 dígitos con nivel 1 y el árbol
-    quedaba inconsistente sin que nada fallara.
+    **solo** en [tariff-code.ts](../../src/tariffs/tariff-code.ts). Aceptar `level` del cuerpo de la
+    petición permite guardar un código de 11 dígitos con nivel 1, y el árbol queda inconsistente sin
+    que nada falle.
 11. **El árbol del arancel tiene huecos, y el orden de los ancestros es un contrato.** Hay aranceles
-    de nivel 5 cuyo nivel 4 no existe como fila: en el volcado hay 209 relaciones n1 a n5 y 4,745 de
+    de nivel 5 cuyo nivel 4 no existe como fila: en los datos reales hay 209 relaciones n1 a n5 y 4,745 de
     n2 a n5. `codigosAncestros` devuelve candidatos **del más cercano al más lejano** y quien busca
     padre se queda con el primero que exista. Invertir ese orden pone aranceles en la rama equivocada,
     y el resultado sigue pareciendo válido.
@@ -166,8 +163,8 @@ AranCode. Si añades uno, cítalo con el archivo donde lo confirmaste.
 19. **Winston escribe a archivo rotado: lo que se loguea QUEDA EN DISCO.**
     `WinstonLoggerService` nunca serializa un objeto arbitrario, y `defaultMeta` solo lleva servicio y
     host. Un `JSON.stringify(objetoDeDominio)` cómodo convierte cualquier dato en una línea persistida.
-20. **`disableSignUp: true`.** El origen tenía `AuthController::register` **sin ruta que lo expusiera**;
-    se conserva esa postura y el alta pasa por el plugin `admin` de better-auth. Los campos `role`,
+20. **`disableSignUp: true`.** Este producto no tiene registro público: el alta pasa por el plugin
+    `admin` de better-auth. Los campos `role`,
     `banned`, `banReason` y `banExpires` son `input: false`: **por eso** nadie puede registrarse como
     administrador. Abrir el registro es una decisión de negocio (D6/D7), no un ajuste de configuración.
 

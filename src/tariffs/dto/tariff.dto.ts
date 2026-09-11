@@ -7,10 +7,9 @@ import { TariffLevel } from '../enums/tariff-level.enum';
  *
  * Un solo esquema por contrato: la validacion (ZodValidationPipe), el tipo de
  * TypeScript (`z.infer`) y la documentacion de Swagger (`esquemaSwagger`) salen
- * todos de aqui. Es la respuesta al problema del origen, donde las reglas vivian
- * en un arreglo de cadenas dentro de cada metodo del controlador
- * (`'code' => 'required|string|max_length[20]|is_unique[tariffs.code]'`), el tipo
- * no existia, y la documentacion tampoco.
+ * todos de aqui. Con las reglas escritas dentro de cada metodo del controlador,
+ * el tipo y la documentacion se mantienen aparte y se separan de la validacion a
+ * la primera modificacion.
  */
 
 /**
@@ -19,8 +18,8 @@ import { TariffLevel } from '../enums/tariff-level.enum';
  * tariff-code.ts, que es donde viven las reglas — pero si se rechaza cualquier
  * cosa que no sean digitos y puntos, para que el mensaje de error sea util.
  *
- * El limite de 20 caracteres del origen (`max_length[20]`) medía el codigo YA
- * formateado; aqui se acota por digitos, que es lo que el usuario controla.
+ * El limite se acota por DIGITOS y no sobre el codigo ya formateado: los digitos
+ * son lo que el usuario escribe, los puntos los pone el formateo.
  */
 const codigoArancel = z
   .string()
@@ -67,10 +66,9 @@ export type CrearArancelDto = z.infer<typeof crearArancelSchema>;
  * Sinonimo dentro de la actualizacion de un arancel. `id` presente = sinonimo
  * existente que se conserva o se edita; `id` ausente = alta.
  *
- * El origen distinguia lo uno de lo otro por la presencia de `created_at` en el
- * objeto que mandaba el front — un campo de auditoria usado como bandera de
- * control. Si el front lo enviaba en un alta, el backend intentaba actualizar un
- * sinonimo con `id_synonym` undefined.
+ * La señal es el `id` y nada mas. Un campo de auditoria como `created_at` usado
+ * de bandera de control falla en cuanto el front lo envia en un alta: el backend
+ * intenta actualizar un registro que no tiene identificador.
  */
 export const sinonimoEnActualizacionSchema = z.object({
   id: z.string().regex(/^\d+$/).optional(),
@@ -87,12 +85,13 @@ export const actualizarArancelSchema = z.object({
   /**
    * Lista COMPLETA de sinonimos que debe quedar. Los que no aparezcan se borran.
    *
-   * Es el mismo contrato del origen y conviene decirlo explicito porque es
-   * destructivo: mandar `synonyms: []` borra todos los sinonimos del arancel.
-   * `undefined` (no mandar la llave) deja los sinonimos intactos — esa
-   * distincion es la que el origen NO hacia: `is_array($synonyms)` era falso
-   * cuando la llave faltaba, y entonces no tocaba nada, pero un `null` explicito
-   * tambien caia en la misma rama.
+   * Conviene decirlo explicito porque es destructivo: mandar `synonyms: []`
+   * borra todos los sinonimos del arancel. `undefined` (no mandar la llave) los
+   * deja intactos.
+   *
+   * Esa distincion entre "lista vacia" y "llave ausente" es deliberada y el
+   * esquema la sostiene: colapsar las dos convierte un `null` accidental en un
+   * borrado silencioso.
    */
   synonyms: z.array(sinonimoEnActualizacionSchema).optional(),
 });
@@ -104,10 +103,9 @@ export const crearSinonimoSchema = z.object({
 export type CrearSinonimoDto = z.infer<typeof crearSinonimoSchema>;
 
 /**
- * Consulta del listado. `take`/`skip` con tope: el origen aceptaba los
- * parametros `take` y `skip` en `TariffsController::list` y **los ignoraba** —
- * los leia y despues llamaba a `getTariffsWithSynonyms()` sin pasarlos, asi que
- * cada peticion devolvia los 11,306 aranceles con sus sinonimos.
+ * Consulta del listado. `take`/`skip` con TOPE: aceptar los parametros y no
+ * aplicarlos —o aplicarlos sin limite superior— devuelve los 11,306 aranceles con
+ * sus sinonimos en una sola respuesta.
  */
 export const listarArancelesSchema = z.object({
   parentId: z.string().regex(/^\d+$/).optional(),

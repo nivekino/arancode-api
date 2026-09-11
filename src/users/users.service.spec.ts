@@ -57,17 +57,15 @@ describe('UsersService', () => {
     });
 
     /**
-     * El origen devolvia la fila completa con un `unset($user['password'])` a
-     * mano, en DOS lugares distintos (el controlador y la funcion global
-     * `user()`). Era una lista de lo que se QUITA, asi que una columna nueva con
-     * dato sensible habria salido por la API en cuanto se agregara. Aqui el
-     * mapeo enumera lo que SALE, y esta prueba lo fija.
+     * Devolver la fila completa menos una lista de campos sensibles hace que
+     * una columna nueva salga por la API en cuanto se agregue. Aqui el mapeo
+     * enumera lo que SALE, y esta prueba lo fija.
      */
     it('no expone banReason ni banExpires, que son datos internos de administracion', async () => {
       repo.findOne.mockResolvedValue({
         ...usuario,
         banned: true,
-        banReason: 'Inactivo en el sistema anterior',
+        banReason: 'Cuenta inactiva',
       });
 
       const resultado = await servicio.perfil('usr_1');

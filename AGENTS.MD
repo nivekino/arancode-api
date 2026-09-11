@@ -28,9 +28,6 @@ Este archivo es un **mapa, no una biblia**: lee sólo lo que necesites, cuando l
 | `.claude/agents/planner.md` | **Tabla de disparadores de diseño** y **acoplamientos ocultos del proyecto** (única fuente de verdad) | Al clasificar una feature y antes de implementar |
 | `progress/current.md` | Estado de la sesión activa | Al arrancar y **durante** el trabajo |
 | `progress/history.md` | Bitácora append-only de features cerradas y mantenimientos del harness | Al cerrar; y para no re-litigar decisiones |
-| `docs/01-plan-migracion.md` | Roadmap y **tabla de mapeo de arquitectura** | Al diseñar una feature |
-| `docs/00-analisis-origen.md` | Inventario funcional del proyecto origen CodeIgniter 4 | Si replicas lógica heredada |
-| `docs/checkpoints/` | Historia de la migración (CP-00…CP-06) | Referencia histórica |
 | `src/` y `test/` | Código de la API y pruebas | Al implementar o revisar |
 | `.claude/agents/` | Definiciones de los cuatro roles | Al delegar |
 | `scripts/harness/verify.mjs` | El gate (Nivel A). Sus comentarios explican el **por qué** de cada check | Si un check falla y no entiendes el motivo |

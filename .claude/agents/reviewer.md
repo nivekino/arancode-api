@@ -80,7 +80,7 @@ trabajo del `implementer` en una nueva iteración.
      `HttpExceptionFilter`, no armados a mano.
    - **La entidad no sale por la API:** se mapea a DTO y el `password` no aparece en ninguna respuesta
      ni en ningún log.
-   - **Los usuarios migrados siguen pudiendo entrar:** `emailAndPassword.password.{hash,verify}` con
+   - **Los usuarios con hash de prefijo `2y` siguen pudiendo entrar:** `emailAndPassword.password.{hash,verify}` con
      bcrypt y `normalizarPrefijoBcrypt` intactos. Si se tocó `auth.config.ts`, el Nivel B tuvo que
      ejercitar un login con hash de prefijo `2y`.
    - **bcrypt costo 10** (`BCRYPT_SALT_ROUNDS`), en un solo lugar.

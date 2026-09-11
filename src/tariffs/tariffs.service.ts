@@ -67,11 +67,9 @@ export class TariffsService {
   /**
    * Lista aranceles por rama, nivel o raiz, **paginado**.
    *
-   * El origen no paginaba: `TariffsController::list` leia `take` y `skip` de la
-   * peticion y no los usaba — llamaba a `getTariffsWithSynonyms()`, que trae los
-   * 11,306 aranceles con un LEFT JOIN a sinonimos y los agrupa en PHP. Son unos
-   * 3 MB de JSON en cada carga de la pantalla, y el arbol del front los recibia
-   * todos para mostrar 99 capitulos.
+   * La paginacion NO es opcional aqui. Sin ella, la respuesta son los 11,306
+   * aranceles con sus sinonimos: unos 3 MB de JSON en cada carga de la pantalla,
+   * para un arbol que solo muestra 99 capitulos de entrada.
    */
   async listar(consulta: ListarArancelesDto): Promise<ListaArancelesDto> {
     const qb = this.consultaBase();
@@ -128,9 +126,9 @@ export class TariffsService {
    * busqueda: sin la ruta, un arancel de nivel 5 encontrado por su sinonimo no
    * se puede mostrar en su lugar del arbol sin cargar todo.
    *
-   * Se resuelve con un CTE recursivo — una sola ida a la base. El origen no
-   * tenia este endpoint: el front cargaba el arbol completo y por eso no le
-   * hacia falta.
+   * Se resuelve con un CTE recursivo: una sola ida a la base. La alternativa
+   * —que el front cargue el arbol completo para situar un nodo— es justo lo que
+   * la paginacion de `listar` existe para evitar.
    */
   async ruta(id: string): Promise<ArancelDto[]> {
     const filas = await this.dataSource.query<FilaArancel[]>(
@@ -164,10 +162,8 @@ export class TariffsService {
    * devuelve resultados correctos, pero con un recorrido completo de la tabla en
    * cada tecleo.
    *
-   * En el origen esta busqueda ocurria **en el navegador**: el front cargaba los
-   * 11,306 aranceles y filtraba con `Array.filter` sobre cadenas normalizadas en
-   * JavaScript. `SearchesController::search` solo guardaba el termino en la
-   * bitacora; no buscaba nada.
+   * La busqueda ocurre en la BASE, no en el navegador: filtrar en el cliente
+   * obligaria a descargarle los 11,306 aranceles y volveria inutil el indice.
    */
   async buscar(
     consulta: BuscarArancelesDto,
@@ -175,9 +171,9 @@ export class TariffsService {
   ): Promise<RespuestaBusquedaDto> {
     const items = await this.ejecutarBusqueda(consulta);
 
-    // La bitacora se escribe con el conteo real de resultados. El origen guardaba
-    // el termino sin resultados, asi que no habia forma de saber cuales busquedas
-    // no encontraron nada — que es justo el dato que dice que sinonimo falta.
+    // La bitacora se escribe con el conteo real de resultados, no solo con el
+    // termino: sin el conteo no hay forma de saber cuales busquedas no
+    // encontraron nada, que es justo el dato que dice que sinonimo falta.
     await this.searches.registrar({
       term: consulta.q,
       scope: consulta.scope,
@@ -234,12 +230,11 @@ export class TariffsService {
    * Da de alta un arancel: deduce su nivel y su codigo formateado, le busca padre
    * y **adopta** a los descendientes que estaban sin padre.
    *
-   * La adopcion viene del origen (`TariffsController::add`), donde estaba escrita
-   * cuatro veces —una rama `if` por nivel— y buscaba con
-   * `where('code LIKE', $prefijo . '%')` sobre el codigo CON puntos. En el nivel 1
-   * el prefijo era `'34'` sin punto, asi que tambien casaba con `'34.01'`,
-   * `'3401'` y cualquier otro codigo que empezara con esos digitos: un capitulo
-   * nuevo podia adoptar aranceles de otro capitulo. Aqui la comparacion es sobre
+   * La adopcion se hace UNA vez para todos los niveles, y la comparacion es
+   * sobre el codigo sin puntos. Con un `LIKE` sobre el codigo CON puntos, el
+   * prefijo `'34'` casa tambien con `'34.01'`, `'3401'` y cualquier codigo que
+   * empiece con esos digitos: un capitulo nuevo adoptaria aranceles de otro
+   * capitulo. Aqui la comparacion es sobre
    * los DIGITOS, que no tienen ese problema.
    */
   async crear(dto: CrearArancelDto, usuarioId: string | null): Promise<ArancelDto> {
@@ -278,10 +273,10 @@ export class TariffsService {
    * Actualiza un arancel y **sincroniza** su lista de sinonimos, todo en una
    * transaccion.
    *
-   * En el origen esto eran cuatro operaciones sueltas sin transaccion: el UPDATE
-   * del arancel, un DELETE de los sinonimos ausentes, y un UPDATE o INSERT por
-   * cada sinonimo. Si fallaba a la mitad, el arancel quedaba actualizado y sus
-   * sinonimos a medias, sin forma de saber donde se corto.
+   * La transaccion es obligatoria: son el UPDATE del arancel, un DELETE de los
+   * sinonimos ausentes y un UPDATE o INSERT por cada sinonimo. Sueltas, un fallo
+   * a la mitad deja el arancel actualizado y sus sinonimos a medias, sin forma de
+   * saber donde se corto.
    */
   async actualizar(id: string, dto: ActualizarArancelDto): Promise<ArancelDto> {
     return this.dataSource.transaction(async (manager) => {
@@ -299,11 +294,10 @@ export class TariffsService {
           );
         }
         arancel.code = normalizado.code;
-        // El nivel se RECALCULA del codigo, no se acepta del cliente. El origen
-        // lo tomaba del cuerpo de la peticion
-        // (`$this->request->getRawInputVar('level') ?: ...`), asi que se podia
-        // guardar un codigo de 11 digitos con nivel 1 y el arbol quedaba
-        // inconsistente sin que nada fallara.
+        // El nivel se RECALCULA del codigo, no se acepta del cliente. Si se
+        // tomara del cuerpo de la peticion se podria guardar un codigo de 11
+        // digitos con nivel 1, y el arbol quedaria inconsistente sin que nada
+        // fallara.
         arancel.level = normalizado.level;
         arancel.parentId = await this.buscarPadre(
           repoTariff,
@@ -331,11 +325,6 @@ export class TariffsService {
 
   /**
    * Borra un arancel.
-   *
-   * Este endpoint **no existia** en el origen: el front lo llamaba
-   * (`store.remove` hacia `DELETE tariffs/{id}` desde `app/Views/tariffs/index.js`)
-   * pero `app/Config/Routes.php` no declaraba la ruta, asi que el boton de
-   * eliminar respondia 404 con un mensaje de CodeIgniter.
    *
    * Los sinonimos caen con el arancel (CASCADE) y los aranceles hijos quedan sin
    * padre (SET NULL), no borrados: ver la justificacion en sql/001-esquema.sql.
@@ -374,8 +363,8 @@ export class TariffsService {
     usuarioId: string | null,
   ): Promise<SinonimoDto> {
     // Se comprueba que el arancel exista para responder 404 y no un 409 de llave
-    // foranea: el origen lo validaba con `is_not_unique[tariffs.id_tariff]`, que
-    // devolvia un 400 de validacion para un arancel inexistente.
+    // foranea. Un arancel inexistente es un 404, no un error de validacion ni un
+    // conflicto de integridad.
     const existe = await this.tariffs.exists({ where: { id: tariffId } });
     if (!existe) {
       throw new NotFoundException('Arancel no encontrado');
@@ -434,10 +423,9 @@ export class TariffsService {
   /**
    * Adjunta los sinonimos a un conjunto de filas con UNA consulta.
    *
-   * El origen tenia las dos variantes del problema N+1 en el mismo archivo:
-   * `getAllTariffs` hacia una consulta de sinonimos POR arancel (11,306
-   * consultas), y `getTariffsWithSynonyms` hacia un LEFT JOIN que multiplicaba
-   * cada arancel por su numero de sinonimos y despues los reagrupaba en PHP.
+   * UNA consulta, y no una por arancel: con 11,306 filas, la variante N+1 son
+   * 11,306 consultas. El LEFT JOIN tampoco sirve — multiplica cada arancel por su
+   * numero de sinonimos y obliga a reagrupar en memoria.
    */
   private async conSinonimos(filas: FilaArancel[]): Promise<ArancelDto[]> {
     if (filas.length === 0) return [];
@@ -589,10 +577,9 @@ export class TariffsService {
    * Deja la lista de sinonimos del arancel EXACTAMENTE como la manda el cliente:
    * borra los ausentes, actualiza los que traen id y da de alta los que no.
    *
-   * El origen decidia entre actualizar y dar de alta por la presencia de
-   * `created_at` en el objeto recibido — un campo de auditoria usado como bandera
-   * de control. Aqui la señal es el `id`, que es lo que de verdad distingue un
-   * registro existente de uno nuevo.
+   * La señal para distinguir alta de actualizacion es el `id`, y solo el `id`.
+   * Usar un campo de auditoria como `created_at` de bandera de control funciona
+   * hasta que alguien lo envia por accidente.
    */
   private async sincronizarSinonimos(
     manager: { getRepository: DataSource['getRepository'] },

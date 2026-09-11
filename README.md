@@ -4,8 +4,8 @@ API de consulta y administración del **arancel aduanero**: un árbol de cinco n
 (capítulo → partida → subpartida → arancel) con **sinónimos** — los términos comerciales con los que la
 gente busca de verdad ("Café molido sin descafeinar" → `0901.21.00`).
 
-Migración de **AranCode** (CodeIgniter 4 + MySQL/MyISAM) a **NestJS 12 + TypeORM/PostgreSQL**, con
-**better-auth** para la sesión y **zod** para todos los contratos.
+**NestJS 12 + TypeORM/PostgreSQL**, con **better-auth** para la sesión y **zod** para todos los
+contratos.
 
 | | |
 |---|---|
@@ -26,19 +26,16 @@ pnpm install --frozen-lockfile
 cp .env.example .env          # y edita AUTH_SECRET (mínimo 32 caracteres)
 
 docker compose up -d --wait db   # PostgreSQL 17 desechable
-pnpm run db:convertir             # volcado MySQL -> sql/salida/003-datos.sql
 pnpm run db:cargar                # esquema + datos + índices de búsqueda
 pnpm run start:dev                # http://localhost:3000/api/docs
 ```
 
-`pnpm run db:convertir` busca `../raulzpxr_arancode.sql` por omisión; se le puede pasar otra ruta:
+Los datos iniciales viven en `sql/salida/003-datos.sql`, que **no se versiona**: trae los correos y
+los hashes reales de las personas. Sin ese archivo, `pnpm run db:cargar -- --sin-datos` levanta el
+esquema y los índices sobre una base vacía.
 
-```bash
-pnpm run db:convertir -- ruta/al/volcado.sql
-```
-
-Su informe lista **cada fila descartada con su motivo**. Revísalo antes de cargar: los descartes son
-decisiones del script, no errores.
+`db:cargar` informa **cada fila descartada con su motivo**. Revísalo: los descartes son decisiones
+del script, no errores.
 
 ---
 
@@ -53,7 +50,6 @@ decisiones del script, no errores.
 | `pnpm run test:e2e:docker` | **Nivel B** contra PostgreSQL desechable |
 | `pnpm run lint` / `lint:check` | Autocorrige / verifica con `--max-warnings=0` |
 | `pnpm run typecheck` | `tsc --noEmit` sobre `src/` **y** `test/` |
-| `pnpm run db:convertir` | Volcado MySQL → SQL de datos de PostgreSQL |
 | `pnpm run db:cargar` | Aplica esquema, datos e índices (`--solo-esquema`, `--sin-datos`) |
 
 ---
@@ -75,7 +71,7 @@ sql/
 ├─ 001-esquema.sql            tablas, llaves, restricciones, arancode_normalizar
 └─ 002-indices-busqueda.sql   índices GIN de trigramas (van DESPUÉS de cargar los datos)
 
-scripts/migracion/            convertidor del volcado y cargador
+scripts/db/                   aplicador de esquema, datos e índices
 ```
 
 ---
@@ -87,8 +83,6 @@ scripts/migracion/            convertidor del volcado y cargador
 | [`CLAUDE.md`](CLAUDE.md) | Rol, patrón de trabajo, convenciones y reglas de negocio críticas |
 | [`AGENTS.MD`](AGENTS.MD) | Mapa de navegación: qué leer y cuándo |
 | [`CHECKPOINTS.MD`](CHECKPOINTS.MD) | Definición de "Hecho" |
-| [`docs/00-analisis-origen.md`](docs/00-analisis-origen.md) | Qué era AranCode y **los defectos que se encontraron**, con su evidencia en los datos |
-| [`docs/01-plan-migracion.md`](docs/01-plan-migracion.md) | Mapeo de arquitectura y **mapeo columna por columna** del esquema |
 | [`docs/verifications.md`](docs/verifications.md) | El gate de dos niveles, la línea base, la bitácora de pruebas negativas y los techos del toolchain |
 | [`.claude/agents/planner.md`](.claude/agents/planner.md) | Disparadores de diseño y los **20 acoplamientos ocultos** del proyecto |
 
@@ -102,7 +96,7 @@ Tres cosas fallan **en silencio** en este repositorio. La lista completa (veinte
 1. **better-auth arma su propio SQL** y consulta las columnas `auth_*` por su nombre exacto en
    camelCase. Renombrar `"emailVerified"` a snake_case compila, pasa las 202 pruebas y **rompe el
    login**.
-2. **Los hashes de los usuarios migrados son bcrypt de PHP** (prefijo `2y`) y better-auth usa scrypt
+2. **Los hashes que ya están en la base son bcrypt con prefijo `2y`** y better-auth usa scrypt
    por omisión. Lo que lo sostiene es `emailAndPassword.password.verify` en `auth.config.ts`. Si se
    quita, el síntoma es *"contraseña incorrecta"* — no un error.
 3. **La normalización de búsqueda vive en dos lados** (`arancode_normalizar` en SQL y

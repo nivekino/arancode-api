@@ -71,7 +71,7 @@ export default defineConfig(
     },
   },
 
-  // --- 3. Scripts del harness y de migracion, y esta configuracion: JavaScript plano ---------
+  // --- 3. Scripts del harness y de base de datos, y esta configuracion: JavaScript plano ------
   {
     files: ['scripts/**/*.mjs', 'eslint.config.mjs'],
     extends: [js.configs.recommended],

@@ -58,32 +58,3 @@ allowBuilds:
   # script de instalacion manda telemetria a un tercero. Swagger funciona igual
   # sin el: se comprueba con el smoke de /api/docs en CI. No lo pongas en true.
   '@scarf/scarf': false
-
-# --- Excepciones a la politica de antiguedad minima ---------------------------
-# pnpm rechaza paquetes publicados hace menos de 24 h: una version recien salida
-# es el blanco preferido de un ataque a la cadena de suministro (token robado ->
-# publicacion maliciosa -> la instala todo el mundo antes de que alguien mire).
-#
-# Estas entradas la saltan, y NO las escribio una persona: las agrego pnpm al
-# instalar el 2026-09-10, el mismo dia en que se publicaron better-auth 1.7.4
-# (11:36 UTC) y zod 4.6.1 (2026-09-09 21:50 UTC).
-#
-# Se mantienen porque la excepcion esta respaldada con evidencia, no por prisa:
-# las dos versiones traen atestacion de procedencia SLSA v1 y dos firmas del
-# registro, o sea que las construyo el CI del repositorio declarado y no una
-# maquina cualquiera con un token. Eso cubre justo el escenario que la politica
-# previene.
-#
-# SON TEMPORALES. En cuanto las versiones pasen las 24 h, este bloque completo
-# se BORRA y `pnpm install` sigue funcionando igual. Si sigue aqui semanas
-# despues, es deuda: quiere decir que nadie volvio a mirarlo.
-minimumReleaseAgeExclude:
-  - '@better-auth/core@1.7.4'
-  - '@better-auth/drizzle-adapter@1.7.4'
-  - '@better-auth/kysely-adapter@1.7.4'
-  - '@better-auth/memory-adapter@1.7.4'
-  - '@better-auth/mongo-adapter@1.7.4'
-  - '@better-auth/prisma-adapter@1.7.4'
-  - '@better-auth/telemetry@1.7.4'
-  - better-auth@1.7.4
-  - zod@4.6.1

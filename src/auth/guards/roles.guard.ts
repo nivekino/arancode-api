@@ -10,7 +10,7 @@ import type { UsuarioAutenticado } from './session.guard';
  *
  * Sin metadato de roles, deja pasar: el guard no decide politica, la lee. Asi un
  * endpoint sin `@Roles` sigue protegido por `SessionGuard` y accesible a
- * cualquier usuario autenticado, que es el comportamiento del origen.
+ * cualquier usuario autenticado. La lectura del arancel es asi a proposito.
  *
  * `getAllAndOverride` y no `get`: permite declarar `@Roles` en el controlador
  * completo y afinarlo por metodo. Con `get(ROLES, handler)` el metadato del

@@ -5,6 +5,87 @@ Archivo **append-only**. Se escribe al cerrar una feature, moviendo aquí el res
 
 ---
 
+## 2026-09-16 — Feature #6: `exportacion_a_excel` → `done`
+
+Hoy sólo se importaba. Exportar cierra el ciclo del catálogo: quien lo mantiene corrige en Excel y
+vuelve a subir. `GET /api/tariffs/export` entrega un libro con dos hojas —`Aranceles` y `Sinonimos`—
+del árbol completo o de una rama, escrito en streaming con `WorkbookWriter` y paginado por keyset.
+
+### Las cuatro decisiones de negocio (Kevin, 2026-09-10)
+
+1. **Exportar exige rol de administrador.** El contraargumento quedó escrito en el diseño §2.3: un
+   usuario con sesión ya puede paginar el catálogo completo. Pesó que el archivo es el catálogo entero
+   en un objeto portable.
+2. **Se autorizaron dos correcciones al importador**, sin las cuales el criterio 2 era inalcanzable
+   con cualquier diseño.
+3. **Se autorizó la guarda de `headersSent` en `HttpExceptionFilter`** (toca `src/common/**`, D5).
+4. **Un solo libro con dos hojas**, y no dos descargas.
+
+Valores por omisión confirmados: se exporta `SIN-CODIGO-8685` tal cual —omitirla escondería la feature
+#3—; `externalReference` e `isActive` salen sólo como información; no se tocó el contrato de respuesta
+del importador.
+
+### Tres defectos preexistentes que esta feature destapó
+
+Ninguno lo introdujo la exportación; los tres se vieron porque exportar es lo primero que **produce**
+un archivo completo y lo vuelve a meter por la puerta de entrada.
+
+1. **`POST /api/tariffs/import/synonyms` nunca había sido alcanzable.** `@Post(':id/synonyms')` se
+   declaraba antes y capturaba la petición con `:id = 'import'`; el `@Body(ZodValidationPipe)` de
+   `agregarSinonimo` la rechazaba con un 400 de mensaje en arreglo. Lo destapó **B11**, y se confirmó
+   por ejecución leyendo `resource.errors`. Es la misma clase de error que los comentarios de
+   `@Get('search')` y `@Get('export')` ya documentaban para las rutas de lectura, que en las de
+   escritura nadie había aplicado. Se corrigió con su prueba: **T30**, que afirma sobre los metadatos
+   reales de las rutas.
+2. **La deduplicación por código se aplicaba también al importar sinónimos.** Un archivo de sinónimos
+   repite el código una vez por término, así que el endpoint **conservaba sólo el primero de cada
+   arancel** y rechazaba el resto. La restricción real de la base es `UNIQUE (tariff_id, description)`.
+3. **Un error a media escritura era un `.xlsx` truncado con HTTP 200.** Con las cabeceras ya enviadas,
+   el filtro intentaba `response.json()` y reventaba por dentro. Excel abre ese archivo con menos filas
+   y nadie se entera.
+
+### Verificación
+
+**Nivel A — `pnpm run harness:verify` en `[OK]` el 2026-09-16.** 247/247 pruebas en 19 suites,
+cobertura 86.91 / 86.05 / 76.66 / 68.62, baseline **0 == 0**. El **piso subió** de 80/80/71/62 a
+**83/82/73/65** (trinquete: había holgura ≥ 5 puntos en las cuatro métricas al cerrar la fase GREEN).
+
+**Nivel B — B11 a B14 EJECUTADAS el 2026-09-11.** `node scripts/e2e-docker.mjs` da **16/16** contra
+PostgreSQL 17 desechable; la primera corrida dio 15/16 y ésa fue la que destapó el defecto 1. **B14**
+mide el criterio 3 con los 11,306 aranceles reales: con `--max-old-space-size=64` el árbol completo
+sale en 697,555 bytes y 693 ms con un pico de **+4.1 MB de montón**, contra los **+51.5 MB** que cuesta
+materializar el mismo libro. El archivo relee con `exceljs` exactamente 11,306 + 2,839 filas, las
+mismas que la base.
+
+**B15 y B16 siguen PENDIENTES y no se declaran cumplidas.** B15 (que el `.xlsx` abra en Excel sin aviso
+de archivo dañado) no es ejecutable en esta máquina: no hay Excel ni LibreOffice instalados. B16 (que
+el front reciba el nombre del archivo) depende de cómo descargue `arancode-web` y hay que coordinarlo
+con esa sesión.
+
+### El entorno, que costó la mitad del tiempo
+
+Entre el 2026-09-10 y el 2026-09-11 **`pnpm run <script>` estuvo bloqueado**: pnpm 12 valida el
+lockfile contra sus políticas de cadena de suministro **antes de correr cualquier script**, y rechazaba
+`better-auth@1.7.4` por `minimumReleaseAge`. No es sólo un `install` limpio en CI — deja el árbol local
+sin `build`, sin `test` y sin `lint`, con un error que habla del *lockfile* y se lee como corrupción.
+
+**No se reintrodujo `minimumReleaseAgeExclude`** (`docs/verifications.md` §6.7 lo prohíbe) ni se
+parcheó `scripts/harness/verify.mjs`. Las fases RED y GREEN se verificaron invocando los binarios
+directo —que es exactamente lo que hacen los scripts de `package.json`— y el **Nivel A no se declaró
+cumplido** hasta correr el gate de verdad, cinco días después. El e2e sí era alcanzable desde el primer
+día, porque `scripts/e2e-docker.mjs` usa `process.execPath` y sólo necesita Docker para PostgreSQL.
+
+### Pendientes que deja abiertos
+
+- **H1:** no hay ningún caso ejecutado de `POST /api/tariffs/:id/synonyms` con un id real, ni en Nivel
+  A ni en Nivel B. El riesgo hoy es nulo, pero es **la misma clase de vacío** que mantuvo
+  `/import/synonyms` inalcanzable sin que nadie lo notara.
+- **O4:** un libro cuya única hoja sea `Sinonimos` subido a `/api/tariffs/import` cae a
+  `worksheets[0]` e importa sinónimos como aranceles. Es la caída hacia atrás autorizada —conserva la
+  compatibilidad con los archivos de una sola hoja—, así que es limitación conocida, no defecto nuevo.
+
+---
+
 ## 2026-09-11 — Feature #4: `alta_de_usuarios_desde_la_aplicacion` → `done`
 
 Las rutas del plugin `admin` de better-auth ya existían y ya funcionaban. Lo que no existía era forma

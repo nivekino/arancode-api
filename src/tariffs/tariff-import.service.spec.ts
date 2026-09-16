@@ -23,6 +23,44 @@ async function crearExcel(
   return Buffer.from(escrito);
 }
 
+/** Valores que caben en una celda de los fixtures de este spec. */
+type ValorDeFixture = string | number | boolean | null;
+
+/**
+ * Libro de DOS hojas con la forma exacta que produce la exportacion (feature #6).
+ *
+ * Los encabezados no son decorativos: `mapearColumnas` casa por igualdad exacta
+ * del encabezado normalizado y se queda con el PRIMERO que aparece. `level`,
+ * `parentCode`, `externalReference`, `isActive` y `tariffDescription` no estan en
+ * ninguna lista de alias, asi que son inertes para el importador — y por eso la
+ * columna informativa de la hoja 2 se llama `tariffDescription` y no `nombre`,
+ * que SI es alias de `description`.
+ */
+async function crearLibroExportado(
+  aranceles: ValorDeFixture[][],
+  sinonimos: ValorDeFixture[][],
+): Promise<Buffer> {
+  const libro = new ExcelJS.Workbook();
+  const hojaAranceles = libro.addWorksheet('Aranceles');
+  hojaAranceles.addRow([
+    'code',
+    'description',
+    'dai',
+    'level',
+    'parentCode',
+    'externalReference',
+    'isActive',
+  ]);
+  for (const fila of aranceles) hojaAranceles.addRow(fila);
+
+  const hojaSinonimos = libro.addWorksheet('Sinonimos');
+  hojaSinonimos.addRow(['code', 'description', 'tariffDescription', 'isActive']);
+  for (const fila of sinonimos) hojaSinonimos.addRow(fila);
+
+  const escrito = await libro.xlsx.writeBuffer();
+  return Buffer.from(escrito);
+}
+
 /**
  * `DataSource` mockeado con una transaccion que ejecuta el callback de verdad,
  * sobre repositorios en memoria. Es lo que permite probar el ORDEN de las
@@ -337,5 +375,183 @@ describe('TariffImportService - importacion de sinonimos', () => {
     );
 
     expect(segunda.rechazados[0]?.motivo).toBe('El arancel ya tiene ese sinonimo');
+  });
+});
+
+/**
+ * Correcciones del importador que la feature #6 `exportacion_a_excel` exige
+ * (diseño §4.5, autorizadas por Kevin). Sin ellas el criterio 2 de `acceptance`
+ * —"el archivo exportado se puede volver a importar sin perder ni duplicar
+ * nada"— es inalcanzable, por bien que este el exportador.
+ */
+describe('TariffImportService - deduplicacion segun el modo', () => {
+  /**
+   * El defecto que se corrige, y que hoy esta EN PRODUCCION: `leerArchivo`
+   * deduplica por codigo sin distinguir el modo, y un archivo de sinonimos tiene
+   * por definicion el mismo codigo repetido una vez por termino. Hoy
+   * `POST /api/tariffs/import/synonyms` conserva solo el PRIMER sinonimo de cada
+   * arancel y rechaza el resto, sin que nada falle.
+   */
+  it('importa todos los sinonimos de un mismo arancel, no solo el primero', async () => {
+    const { dataSource, sinonimos } = crearDataSource();
+    const servicio = new TariffImportService(dataSource);
+    await servicio.importarAranceles(
+      await crearExcel([['0901.21.00.000', 'Cafe sin descafeinar']], ['code', 'description']),
+      null,
+    );
+
+    const resultado = await servicio.importarSinonimos(
+      await crearExcel(
+        [
+          ['0901.21.00.000', 'Cafe molido sin descafeinar'],
+          ['0901.21.00.000', 'Cafe tostado en grano'],
+        ],
+        ['codigo', 'sinonimo'],
+      ),
+      null,
+    );
+
+    expect(resultado.sinonimosCreados).toBe(2);
+    expect(sinonimos.map((s) => s.description)).toEqual([
+      'Cafe molido sin descafeinar',
+      'Cafe tostado en grano',
+    ]);
+  });
+
+  /**
+   * La restriccion real de la base para un sinonimo es `UNIQUE (tariff_id,
+   * description)`, no el codigo a secas: la pareja es la que se deduplica, y el
+   * rechazo conserva su numero de fila y su motivo.
+   */
+  it('rechaza el mismo sinonimo repetido en el archivo, que es la restriccion real de la base', async () => {
+    const { dataSource } = crearDataSource();
+    const servicio = new TariffImportService(dataSource);
+    await servicio.importarAranceles(
+      await crearExcel([['0901.21.00.000', 'Cafe sin descafeinar']], ['code', 'description']),
+      null,
+    );
+
+    const resultado = await servicio.importarSinonimos(
+      await crearExcel(
+        [
+          ['0901.21.00.000', 'Cafe molido'],
+          ['0901.21.00.000', 'Cafe molido'],
+        ],
+        ['codigo', 'sinonimo'],
+      ),
+      null,
+    );
+
+    expect(resultado.sinonimosCreados).toBe(1);
+    expect(resultado.rechazados).toEqual([
+      {
+        fila: 3,
+        code: '0901.21.00.000',
+        motivo: 'El sinonimo esta repetido antes en el mismo archivo',
+      },
+    ]);
+  });
+
+  /**
+   * La contraparte: en modo aranceles el codigo SIGUE siendo la llave que se
+   * deduplica. Aflojar los dos modos a la vez dejaria pasar dos filas con el
+   * mismo codigo y la segunda pisaria a la primera sin decirlo.
+   */
+  it('sigue rechazando el codigo repetido cuando lo que se importan son aranceles', async () => {
+    const { dataSource } = crearDataSource();
+    const servicio = new TariffImportService(dataSource);
+
+    const resultado = await servicio.importarAranceles(
+      await crearExcel(
+        [
+          ['01', 'Animales vivos'],
+          ['01', 'Animales vivos, otra captura'],
+        ],
+        ['code', 'description'],
+      ),
+      null,
+    );
+
+    expect(resultado.arancelesCreados).toBe(1);
+    expect(resultado.rechazados).toEqual([
+      { fila: 3, code: '01', motivo: 'El codigo esta repetido antes en el mismo archivo' },
+    ]);
+  });
+});
+
+describe('TariffImportService - seleccion de hoja por nombre', () => {
+  it('la importacion de aranceles lee la hoja Aranceles del archivo exportado', async () => {
+    const { dataSource, aranceles } = crearDataSource();
+    const servicio = new TariffImportService(dataSource);
+    const archivo = await crearLibroExportado(
+      [['09.01', 'Cafe, incluso tostado', 0, 2, '09', null, true]],
+      [['09.01', 'Cafe molido sin descafeinar', 'Cafe, incluso tostado', true]],
+    );
+
+    const resultado = await servicio.importarAranceles(archivo, null);
+
+    expect(resultado.arancelesCreados).toBe(1);
+    expect([...aranceles.values()].map((t) => t.code)).toEqual(['09.01']);
+  });
+
+  /**
+   * El agujero que cierra la correccion (b) del diseño §4.5, y es el caro: con
+   * `worksheets[0]` a secas, subir el libro exportado a `/import/synonyms` daria
+   * de alta las DESCRIPCIONES DE LOS 11,306 ARANCELES como sinonimos. Corrupcion
+   * masiva y silenciosa, en espejo exacto del defecto que la regla 1 de la clase
+   * existe para evitar.
+   */
+  it('la importacion de sinonimos lee la hoja Sinonimos y no la de aranceles', async () => {
+    const { dataSource, sinonimos } = crearDataSource();
+    const servicio = new TariffImportService(dataSource);
+    const archivo = await crearLibroExportado(
+      [['09.01', 'Cafe, incluso tostado', 0, 2, '09', null, true]],
+      [['09.01', 'Cafe molido sin descafeinar', 'Cafe, incluso tostado', true]],
+    );
+    await servicio.importarAranceles(archivo, null);
+
+    const resultado = await servicio.importarSinonimos(archivo, null);
+
+    expect(resultado.sinonimosCreados).toBe(1);
+    expect(sinonimos.map((s) => s.description)).toEqual(['Cafe molido sin descafeinar']);
+  });
+
+  /**
+   * Compatibilidad hacia atras: todos los archivos que existen hoy tienen UNA
+   * hoja, con el nombre que le puso quien lo guardo. Si no aparece la hoja por
+   * nombre, se cae a `worksheets[0]` y se lee exactamente igual que hasta hoy.
+   */
+  it('un archivo de una sola hoja se sigue leyendo igual que hasta hoy', async () => {
+    const { dataSource, aranceles } = crearDataSource();
+    const servicio = new TariffImportService(dataSource);
+    const archivo = await crearExcel([['01', 'Animales vivos']], ['code', 'description']);
+
+    const resultado = await servicio.importarAranceles(archivo, null);
+
+    expect(resultado.arancelesCreados).toBe(1);
+    expect([...aranceles.values()][0]?.code).toBe('01');
+  });
+
+  /**
+   * El criterio 2 de `acceptance` visto desde el importador: la reimportacion es
+   * reentrante y no destructiva. Lo que existe se ACTUALIZA; no se duplica ni se
+   * pierde. La ida y vuelta completa contra PostgreSQL real es el Nivel B (B11).
+   */
+  it('reimportar el archivo exportado actualiza y no crea ningun arancel', async () => {
+    const { dataSource } = crearDataSource();
+    const servicio = new TariffImportService(dataSource);
+    const archivo = await crearLibroExportado(
+      [
+        ['09', 'Cafe, te, yerba mate y especias', null, 1, null, null, true],
+        ['09.01', 'Cafe, incluso tostado', 0, 2, '09', null, true],
+      ],
+      [['09.01', 'Cafe molido sin descafeinar', 'Cafe, incluso tostado', true]],
+    );
+    await servicio.importarAranceles(archivo, null);
+
+    const segunda = await servicio.importarAranceles(archivo, null);
+
+    expect(segunda.arancelesCreados).toBe(0);
+    expect(segunda.arancelesActualizados).toBe(2);
   });
 });

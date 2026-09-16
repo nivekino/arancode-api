@@ -69,6 +69,12 @@ async function bootstrap() {
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type'],
+    // `Content-Disposition` NO esta entre las cabeceras que CORS expone por
+    // omision. Sin esta linea, un front que descargue la exportacion con
+    // `fetch(..., { credentials: 'include' })` no puede leer el nombre del
+    // archivo y guarda un blob con nombre aleatorio. Es aditivo: no cambia
+    // ningun endpoint existente.
+    exposedHeaders: ['Content-Disposition'],
   });
 
   // 2. Cabeceras de seguridad.

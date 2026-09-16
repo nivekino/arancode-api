@@ -30,12 +30,12 @@
     ],
     "baseline_advertencias": 0,
     "cobertura_minima": {
-      "lineas": 80,
-      "sentencias": 80,
-      "funciones": 71,
-      "ramas": 62
+      "lineas": 83,
+      "sentencias": 82,
+      "funciones": 73,
+      "ramas": 65
     },
-    "cobertura_nota": "Piso de cobertura de jest (porcentajes). Es un trinquete: solo sube. Medido el 2026-09-10 al cerrar la base del producto: 84.42/83.67/75/66.23 con 202 pruebas en 17 suites. Lo que queda sin cubrir y por que esta en docs/verifications.md seccion 4. En fase RED (modo nuevo) no se evalua.",
+    "cobertura_nota": "Piso de cobertura de jest (porcentajes). Es un trinquete: solo sube. Medido el 2026-09-11 al pasar a green la exportacion a Excel (feature #6): 86.91/86.05/76.66/68.62 con 246 pruebas en 19 suites, holgura >= 5 puntos en las cuatro metricas, asi que el piso sube en la misma pasada. Lo que queda sin cubrir y por que esta en docs/verifications.md seccion 4. En fase RED (modo nuevo) no se evalua.",
     "baseline_fuente_de_verdad": "docs/verifications.md seccion 4. NO lo cites de memoria: un baseline obsoleto detiene al leader y hace que el reviewer rechace con el repo en estado correcto."
   },
   "features": [
@@ -349,7 +349,255 @@
       "needs_design": true,
       "needs_design_motivo": "D2 - contrato publico nuevo (respuesta binaria, no JSON: el ResponseInterceptor global envolveria el archivo). D10 - consulta de varios pasos sobre toda la tabla.",
       "tdd": true,
-      "status": "pending"
+      "status": "done",
+      "red_modo": "nuevo",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "exporta el arbol completo cuando la consulta no indica rama",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T1. Sin rootId el alcance no lleva prefijo y el libro trae todas las filas del fixture."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "exporta solo la rama pedida, comparando sobre los digitos del codigo",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T2. Sobre el texto con puntos, el prefijo de 34.01 no casa con 3401.10.00 - su propio descendiente - y la rama sale incompleta sin error."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "responde 404 si la rama pedida no existe, antes de escribir un solo byte",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T3. Es la frontera de la fase 1: todo lo que puede fallar se valida antes del primer byte, mientras el HttpExceptionFilter todavia puede responder."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el libro trae la hoja Aranceles y la hoja Sinonimos, en ese orden",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T4. Decision 4 de Kevin: un solo libro con dos hojas. Los nombres pasan a ser contrato porque el importador los busca."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "la hoja Sinonimos trae el codigo del arancel dueño de cada sinonimo",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T5. Sin el codigo del dueño la hoja es una lista de terminos sueltos y el importador los rechaza todos."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "escribe en la respuesta y no devuelve cuerpo, para que el ResponseInterceptor no lo envuelva",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T15. Con @Res() sin passthrough, NestJS marca la respuesta como atendida y el envoltorio nunca llega al socket. El handler devuelve undefined."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "declara el Content-Type de xlsx y un Content-Disposition de descarga sin acentos",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T16. Un acento obliga al filename* de RFC 5987 y cada cliente lo trata distinto."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el endpoint de exportacion exige rol de administrador",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T20. Decision 1 de Kevin. Exportar es una lectura, asi que la regla de escritura no lo decide: es decision de negocio."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "la ruta export se declara antes de la ruta por id",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T21. Nest resuelve por orden de declaracion: con :id arriba, GET /tariffs/export entraria por ahi con id = \"export\" y devolveria 404."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "las rutas de importacion se declaran antes de la ruta por id",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T30. Defecto PREEXISTENTE en produccion que destapo B11: con @Post(':id/synonyms') declarado arriba, POST /api/tariffs/import/synonyms entraba por agregarSinonimo con id = \"import\" y su ZodValidationPipe devolvia 400 \"Validacion fallida\". El endpoint nunca fue alcanzable, asi que el criterio 2 era inalcanzable. Rojo demostrado el 2026-09-11 (red_modo nuevo: el orden de hoy es el equivocado)."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B12 - los dos primeros bytes del cuerpo son PK en la cadena real de Express",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "El interceptor y el filtro globales solo estan puestos en la aplicacion completa; un spec unitario no los ve."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B13 - un usuario de rol client recibe 403 en la cadena real de guards",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "T20 solo prueba que el decorador esta puesto. La cadena SessionGuard -> RolesGuard es Nivel B."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B15 - el .xlsx abre en Excel y en LibreOffice sin aviso de archivo dañado",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "Ningun test automatizado lo dice. Manual, una vez."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "la hoja Aranceles lleva los encabezados code, description y dai que el importador reconoce",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T6. mapearColumnas casa por igualdad exacta del encabezado normalizado."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "ninguna columna se llama arancel ni partida, que son alias del codigo",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T7. arancel y partida son alias de code, y nombre/termino lo son de description. Se afirma contra la fila de encabezado real, no contra una constante del codigo de produccion."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un DAI ausente sale como celda vacia y no como cero",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T8. \"Sin DAI\" y \"DAI de 0%\" son cosas distintas en el negocio; escribir 0 convierte todo el catalogo sin arancel en catalogo con arancel cero al reimportarlo."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "no exporta id, parentId ni created_by",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T9. id y parentId son bigint de esta base; created_by es el id de una persona en un archivo que sale del edificio."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "el archivo generado se relee con la misma API que usa el importador",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T10. Se genera un .xlsx de verdad y se relee con libro.xlsx.load: no se comparan cadenas de XML."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "no fija Content-Length, para que un corte a media escritura se vea truncado",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T17. Con la longitud declarada, el cliente puede guardar un zip truncado que dice HTTP 200."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un fallo a media escritura aborta la respuesta en vez de cerrar un archivo incompleto",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T18. Un archivo roto tiene que verse roto: un zip truncado lo abre Excel con menos filas y el catalogo queda a medias sin que nada falle."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un fallo a media escritura se registra sin volcar filas al log",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T19. Acoplamiento #19: Winston escribe a archivo rotado, lo logueado queda en disco."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "importa todos los sinonimos de un mismo arancel, no solo el primero",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T22. Correccion (a) de la seccion 4.5, autorizada por Kevin. Es un defecto EN PRODUCCION hoy: /import/synonyms conserva solo el primer sinonimo de cada arancel. Sin esto el criterio 2 es inalcanzable con cualquier diseño."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "rechaza el mismo sinonimo repetido en el archivo, que es la restriccion real de la base",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T23. La restriccion real de un sinonimo es UNIQUE (tariff_id, description), no el codigo a secas."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "sigue rechazando el codigo repetido cuando lo que se importan son aranceles",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T24. Contraparte: aflojar los dos modos a la vez dejaria que la segunda fila pisara a la primera sin decirlo. Nace en verde: es guarda de regresion."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "la importacion de aranceles lee la hoja Aranceles del archivo exportado",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T25. Nace en verde (en el libro exportado worksheets[0] ya es Aranceles): guarda de regresion de la correccion (b)."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "la importacion de sinonimos lee la hoja Sinonimos y no la de aranceles",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T26. Correccion (b) de la seccion 4.5. Sin ella, subir el libro exportado a /import/synonyms daria de alta las descripciones de los 11,306 aranceles como sinonimos."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un archivo de una sola hoja se sigue leyendo igual que hasta hoy",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T27. Compatibilidad hacia atras: si no aparece la hoja por nombre se cae a worksheets[0]. Nace en verde."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "reimportar el archivo exportado actualiza y no crea ningun arancel",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T28. El criterio 2 visto desde el importador, con mocks. La ida y vuelta real es B11. Nace en verde."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "con las cabeceras ya enviadas registra y destruye la respuesta en vez de intentar escribir JSON",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts",
+          "nota": "T29. Decision 3 de Kevin (es D5). Hoy response.status().json() con headersSent revienta dentro del propio filtro y el cliente se queda con un zip truncado que dice 200."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": "B11 - ida y vuelta completa contra PostgreSQL real",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "Exportar lo sembrado, volver a subirlo a /api/tariffs/import y a /api/tariffs/import/synonyms y verificar que count(tariffs) y count(synonyms) no cambian y que arancelesCreados y sinonimosCreados son 0. Es el criterio 2 entero."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "pide los aranceles por paginas con keyset sobre el codigo, no con offset",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T11. Con OFFSET, PostgreSQL vuelve a recorrer y descartar las filas anteriores en cada pagina y el costo crece con el cuadrado del catalogo."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "escribe y descarta cada pagina: nunca acumula mas de una en memoria",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T12. Al pedir la pagina siguiente se MARCAN las filas de la anterior: si el servicio las hubiera guardado para escribirlas al final, el archivo saldria con el texto de la marca."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "trae los sinonimos de cada pagina en UNA consulta, no una por arancel",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T13. Espejo de TariffsService.conSinonimos: la variante N+1 son 11,306 consultas."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "cierra la hoja Aranceles antes de abrir la de Sinonimos",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T14. Intercalar las dos hojas parece funcionar porque cada WorksheetWriter acumula su entrada del zip: vuelve a meter todo en memoria."
+        },
+        {
+          "criterio": 3,
+          "nivel": "B",
+          "test": "B14 - memoria acotada con los 11,306 aranceles reales",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "Exportar con --max-old-space-size acotado y medir, contra el PostgreSQL desechable de compose.yaml. Los mocks no tienen 11,306 filas."
+        }
+      ]
     }
   ]
 }

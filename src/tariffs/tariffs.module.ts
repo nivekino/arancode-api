@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module';
 import { SearchesModule } from '../searches/searches.module';
 import { Synonym } from './entities/synonym.entity';
 import { Tariff } from './entities/tariff.entity';
+import { TariffExportService } from './tariff-export.service';
 import { TariffImportService } from './tariff-import.service';
 import { TariffsController } from './tariffs.controller';
 import { TariffsService } from './tariffs.service';
@@ -19,7 +20,7 @@ import { TariffsService } from './tariffs.service';
     SearchesModule,
   ],
   controllers: [TariffsController],
-  providers: [TariffsService, TariffImportService],
+  providers: [TariffsService, TariffImportService, TariffExportService],
   exports: [TariffsService],
 })
 export class TariffsModule {}

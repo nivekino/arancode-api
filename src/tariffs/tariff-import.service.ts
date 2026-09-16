@@ -39,6 +39,61 @@ export const TAMANO_MAXIMO_ARCHIVO = 5 * 1024 * 1024;
 const MAXIMO_RENGLONES = 20000;
 
 /**
+ * Hoja que le toca a cada modo en un libro de varias hojas.
+ *
+ * Son los nombres que produce la exportacion (`TariffExportService`) y por eso
+ * son CONTRATO entre las dos mitades del ciclo.
+ */
+const HOJA_DEL_MODO: Readonly<Record<ResultadoImportacion['modo'], string>> = {
+  tariffs: 'Aranceles',
+  synonyms: 'Sinonimos',
+};
+
+/** Motivo del rechazo por repetido, que depende de la llave de cada modo. */
+const MOTIVO_REPETIDO: Readonly<Record<ResultadoImportacion['modo'], string>> = {
+  tariffs: 'El codigo esta repetido antes en el mismo archivo',
+  synonyms: 'El sinonimo esta repetido antes en el mismo archivo',
+};
+
+/**
+ * Hoja de la que se lee, segun el modo, con caida a la primera del libro.
+ *
+ * La caida es lo que conserva la compatibilidad: todos los archivos que existen
+ * hoy tienen UNA hoja con el nombre que le puso quien la guardo, y se siguen
+ * leyendo igual. Lo que cierra es el agujero contrario: subir el libro
+ * exportado —con sus dos hojas— a `/import/synonyms` leia `worksheets[0]`, es
+ * decir la hoja `Aranceles`, y daba de alta las DESCRIPCIONES de los aranceles
+ * como sinonimos. Corrupcion masiva y silenciosa, en espejo exacto del defecto
+ * que la regla 1 de esta clase existe para evitar.
+ */
+function hojaDelModo(
+  libro: ExcelJS.Workbook,
+  modo: ResultadoImportacion['modo'],
+): ExcelJS.Worksheet | undefined {
+  return libro.getWorksheet(HOJA_DEL_MODO[modo]) ?? libro.worksheets[0];
+}
+
+/**
+ * Llave con la que se detecta un renglon repetido DENTRO del mismo archivo.
+ *
+ * Es distinta por modo porque la restriccion real de la base es distinta: para
+ * un arancel es `UNIQUE (code)`, y para un sinonimo `UNIQUE (tariff_id,
+ * description)`. Deduplicar los sinonimos por el codigo a secas descarta todos
+ * los terminos de un arancel menos el primero — que es precisamente lo que un
+ * archivo de sinonimos tiene por definicion.
+ */
+function claveDeDuplicado(
+  modo: ResultadoImportacion['modo'],
+  code: string,
+  description: string,
+): string {
+  // El separador es un caracter que el CODIGO no puede contener (solo admite
+  // digitos y puntos), asi que la pareja se reconstruye sin ambiguedad. Con una
+  // simple concatenacion, `('01', '02X')` y `('0102', 'X')` colisionarian.
+  return modo === 'tariffs' ? code : `${code}|${description}`;
+}
+
+/**
  * Importacion de aranceles y de sinonimos desde Excel o CSV.
  *
  * Cuatro reglas que sostienen esta clase, y ninguna es de estilo:
@@ -79,7 +134,7 @@ export class TariffImportService {
    * padre ya estaba en la tabla queda sin padre.
    */
   async importarAranceles(buffer: Buffer, usuarioId: string | null): Promise<ResultadoImportacion> {
-    const { renglones, rechazados } = await this.leerArchivo(buffer);
+    const { renglones, rechazados } = await this.leerArchivo(buffer, 'tariffs');
 
     let creados = 0;
     let actualizados = 0;
@@ -150,7 +205,7 @@ export class TariffImportService {
    * sinonimos de una subpartida terminan colgados del mismo arancel de nivel 4.
    */
   async importarSinonimos(buffer: Buffer, usuarioId: string | null): Promise<ResultadoImportacion> {
-    const { renglones, rechazados } = await this.leerArchivo(buffer);
+    const { renglones, rechazados } = await this.leerArchivo(buffer, 'synonyms');
 
     let creados = 0;
 
@@ -217,9 +272,17 @@ export class TariffImportService {
    * Exigir solo los tres nombres en ingles hace que un archivo con "Codigo" y
    * "Descripcion" — que es como los produce quien captura — se lea como filas
    * vacias y se importe en silencio.
+   *
+   * **Recibe el modo, y no es decorativo.** De el dependen las dos unicas cosas
+   * que esta lectura hace distinto segun para que se lea el archivo: la hoja que
+   * toma (`hojaDelModo`) y la llave con la que deduplica (`claveDeDuplicado`).
+   * Con una lectura ciega al modo, un archivo de sinonimos —que por definicion
+   * repite el codigo una vez por termino— conservaba solo el PRIMER sinonimo de
+   * cada arancel y rechazaba el resto.
    */
   private async leerArchivo(
     buffer: Buffer,
+    modo: ResultadoImportacion['modo'],
   ): Promise<{ renglones: RenglonImportado[]; rechazados: RenglonRechazado[] }> {
     const libro = new ExcelJS.Workbook();
     try {
@@ -236,7 +299,7 @@ export class TariffImportService {
       );
     }
 
-    const hoja = libro.worksheets[0];
+    const hoja = hojaDelModo(libro, modo);
     if (!hoja) {
       throw new BadRequestException('El archivo no tiene ninguna hoja de calculo.');
     }
@@ -262,7 +325,7 @@ export class TariffImportService {
 
     const renglones: RenglonImportado[] = [];
     const rechazados: RenglonRechazado[] = [];
-    const codigosVistos = new Set<string>();
+    const vistos = new Set<string>();
 
     for (let n = 2; n <= hoja.rowCount; n++) {
       const fila = hoja.getRow(n);
@@ -293,21 +356,19 @@ export class TariffImportService {
         continue;
       }
 
-      if (codigosVistos.has(normalizado.code)) {
-        rechazados.push({
-          fila: n,
-          code: normalizado.code,
-          motivo: 'El codigo esta repetido antes en el mismo archivo',
-        });
+      const descripcion = limpiarDescripcion(descripcionCruda);
+      const clave = claveDeDuplicado(modo, normalizado.code, descripcion);
+      if (vistos.has(clave)) {
+        rechazados.push({ fila: n, code: normalizado.code, motivo: MOTIVO_REPETIDO[modo] });
         continue;
       }
-      codigosVistos.add(normalizado.code);
+      vistos.add(clave);
 
       renglones.push({
         fila: n,
         code: normalizado.code,
         level: normalizado.level,
-        description: limpiarDescripcion(descripcionCruda),
+        description: descripcion,
         dai: columnas.dai === null ? null : numeroDeCelda(fila.getCell(columnas.dai)),
       });
     }

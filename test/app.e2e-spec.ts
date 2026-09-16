@@ -279,6 +279,111 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
     });
   });
 
+  /**
+   * B11-B13 de `progress/design_exportacion_a_excel.md` §5, la feature #6.
+   *
+   * Las 29 pruebas de Nivel A de la exportacion corren con el `DataSource`
+   * simulado: demuestran el formato del archivo y la paginacion, y por
+   * construccion NO pueden demostrar nada de lo de aqui — que la cadena real de
+   * Express no envuelve el binario, que el rol se hace cumplir de verdad, y que
+   * el archivo producido vuelve a entrar por el importador sin crear ni perder
+   * filas.
+   */
+  describe('B11-B13 - exportacion a Excel contra la base real', () => {
+    const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+    async function contarFilas(consulta: string): Promise<number> {
+      const filas = await dataSource.query<{ n: string }[]>(consulta);
+      return Number(filas[0]?.n ?? 0);
+    }
+
+    async function exportar(cookie: string): Promise<Buffer> {
+      const respuesta = await request(servidor)
+        .get('/api/tariffs/export')
+        .set('Cookie', cookie)
+        .responseType('blob')
+        .expect(200);
+      return respuesta.body as Buffer;
+    }
+
+    /**
+     * B13. T20 solo prueba que el decorador `@Roles(Admin)` esta puesto; que se
+     * haga cumplir depende de la cadena `SessionGuard -> RolesGuard` completa.
+     */
+    it('B13: un cliente autenticado NO puede exportar el catalogo', async () => {
+      const cookie = await iniciarSesion(`cliente-${CORREO}`);
+
+      const respuesta = await request(servidor).get('/api/tariffs/export').set('Cookie', cookie);
+
+      expect(respuesta.status).toBe(403);
+    });
+
+    /**
+     * B12. El `ResponseInterceptor` global envuelve TODA respuesta exitosa. Si
+     * alguien le agregara `passthrough: true` al `@Res()` del controlador, el
+     * .xlsx saldria dentro de `resource` como JSON y esto lo delata: los dos
+     * primeros bytes de un .xlsx son la firma `PK` de un zip.
+     */
+    it('B12: el cuerpo es el zip del .xlsx, sin el envoltorio estandar', async () => {
+      const cookie = await iniciarSesion(CORREO);
+
+      const respuesta = await request(servidor)
+        .get('/api/tariffs/export')
+        .set('Cookie', cookie)
+        .responseType('blob')
+        .expect(200);
+      const cuerpo = respuesta.body as Buffer;
+
+      expect(cuerpo.subarray(0, 2).toString('latin1')).toBe('PK');
+      expect(String(respuesta.headers['content-type'])).toContain(MIME_XLSX);
+      expect(String(respuesta.headers['content-disposition'])).toMatch(
+        /^attachment; filename="arancode-[\x20-\x7e]+\.xlsx"$/,
+      );
+    });
+
+    /**
+     * B11. **Es el criterio 2 de `acceptance` entero:** el archivo exportado se
+     * vuelve a subir tal cual por los dos endpoints de importacion y el catalogo
+     * queda igual — ni una fila creada, ni una perdida.
+     *
+     * Es lo que ningun mock puede demostrar: aqui participan las dos hojas del
+     * libro real, la seleccion de hoja por nombre, la deduplicacion por
+     * `(code, description)` en modo sinonimos y el `UNIQUE (tariff_id,
+     * description)` de la base.
+     */
+    it('B11: reimportar el archivo exportado no crea ni pierde ningun registro', async () => {
+      const cookie = await iniciarSesion(CORREO);
+      await dataSource.query(
+        `INSERT INTO synonyms (tariff_id, description, is_active)
+         SELECT t.id, $2, true FROM tariffs t WHERE t.code = $1
+         ON CONFLICT DO NOTHING`,
+        [CODIGO_ARANCEL, `${PREFIJO}-sinonimo`],
+      );
+
+      const archivo = await exportar(cookie);
+      const arancelesAntes = await contarFilas('SELECT count(*)::text AS n FROM tariffs');
+      const sinonimosAntes = await contarFilas('SELECT count(*)::text AS n FROM synonyms');
+
+      const importacion = await request(servidor)
+        .post('/api/tariffs/import')
+        .set('Cookie', cookie)
+        .attach('file', archivo, { filename: 'arancode.xlsx', contentType: MIME_XLSX })
+        .expect(201);
+      const importacionSinonimos = await request(servidor)
+        .post('/api/tariffs/import/synonyms')
+        .set('Cookie', cookie)
+        .attach('file', archivo, { filename: 'arancode.xlsx', contentType: MIME_XLSX })
+        .expect(201);
+
+      const aranceles = importacion.body as { resource: { arancelesCreados: number } };
+      const sinonimos = importacionSinonimos.body as { resource: { sinonimosCreados: number } };
+      expect(aranceles.resource.arancelesCreados).toBe(0);
+      expect(sinonimos.resource.sinonimosCreados).toBe(0);
+      expect(await contarFilas('SELECT count(*)::text AS n FROM tariffs')).toBe(arancelesAntes);
+      expect(await contarFilas('SELECT count(*)::text AS n FROM synonyms')).toBe(sinonimosAntes);
+    });
+  });
+
   describe('busqueda contra la base real', () => {
     it('encuentra sin acentos y registra la busqueda en la bitacora', async () => {
       const cookie = await iniciarSesion(CORREO);

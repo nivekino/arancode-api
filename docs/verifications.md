@@ -121,16 +121,16 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 
 ## 4. Línea base vigente
 
-**Medida el 2026-09-10**, al cerrar la base del producto (feature #1), corriendo
-`pnpm run harness:verify` sobre el repo limpio.
+**Medida el 2026-09-11**, al cerrar la exportacion a Excel (feature #6). El historico de abajo
+conserva cada medicion con su fecha y su motivo.
 
 | | |
 |---|---|
 | **Advertencias de deuda** | **0** |
 | **Errores** | 0 |
 | **Advertencias de entorno** (no cuentan) | sin feature activa (según el momento del ciclo) |
-| **Piso de cobertura** (`rules.cobertura_minima`) | líneas **80** · sentencias **80** · funciones **71** · ramas **62** |
-| **Cobertura medida** | líneas **84.8** · sentencias **83.95** · funciones **74.55** · ramas **66.33** (217 pruebas en 18 suites) |
+| **Piso de cobertura** (`rules.cobertura_minima`) | líneas **83** · sentencias **82** · funciones **73** · ramas **65** |
+| **Cobertura medida** | líneas **86.91** · sentencias **86.05** · funciones **76.66** · ramas **68.62** (247 pruebas en 19 suites) |
 | **Vulnerabilidades de `pnpm audit`** | **0** (ver §6.2) |
 
 ### Histórico de la línea base
@@ -139,6 +139,8 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 |---|---|---|---|
 | 2026-09-10 | 84.42 / 83.67 / 75 / 66.23 | 80 / 80 / 71 / 62 | Base del producto (feature #1) |
 | 2026-09-11 | 84.8 / 83.95 / 74.55 / 66.33 | 80 / 80 / 71 / 62 (sin cambio) | Alta de usuarios (feature #4). Holgura de 4.8 puntos en líneas: menor que los 5 que pide esta sección para subir el piso. |
+| 2026-09-11 | 86.91 / 86.05 / 76.66 / 68.62 | **83 / 82 / 73 / 65** | Exportación a Excel (feature #6), fase GREEN. Holgura ≥ 5 puntos en las **cuatro** métricas (6.91 / 6.05 / 5.66 / 6.62): el trinquete sube en la misma pasada. `tariff-export.service.ts` nace con sus 19 pruebas propias y empuja los números hacia arriba. |
+| 2026-09-11 | 86.91 / 86.05 / 76.66 / 68.62 | 83 / 82 / 73 / 65 (sin cambio) | Corrección del orden de rutas de importación (feature #6, vuelta acotada tras el Nivel B). La prueba nueva afirma sobre metadatos de rutas ya cubiertas, así que los porcentajes no se movieron: holgura 3.91 / 4.05 / 3.66 / 3.62, por debajo de los 5 puntos. **Ningún piso se bajó.** |
 
 ### Qué queda sin cubrir, y por qué
 

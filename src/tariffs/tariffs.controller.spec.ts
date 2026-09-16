@@ -5,6 +5,7 @@ import { SessionGuard, type UsuarioAutenticado } from '../auth/guards/session.gu
 import { ROLES_METADATA } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../users/enums/user-role.enum';
 import { TariffsController } from './tariffs.controller';
+import type { TariffExportService } from './tariff-export.service';
 import type { TariffImportService } from './tariff-import.service';
 import type { TariffsService } from './tariffs.service';
 
@@ -25,6 +26,7 @@ type ServicioMock = jest.Mocked<
 type ImportadorMock = jest.Mocked<
   Pick<TariffImportService, 'importarAranceles' | 'importarSinonimos'>
 >;
+type ExportadorMock = jest.Mocked<Pick<TariffExportService, 'prepararAlcance' | 'escribir'>>;
 
 const usuario: UsuarioAutenticado = {
   id: 'usr_1',
@@ -52,6 +54,25 @@ function manejador(metodo: keyof TariffsController): object {
 /** Roles declarados en un metodo del controlador. */
 function rolesDe(metodo: keyof TariffsController): unknown {
   return Reflect.getMetadata(ROLES_METADATA, manejador(metodo));
+}
+
+/** Ruta declarada en un metodo del controlador, o `undefined` si no declara. */
+function rutaDe(metodo: keyof TariffsController): string | undefined {
+  const ruta: unknown = Reflect.getMetadata(PATH_METADATA, manejador(metodo));
+  return typeof ruta === 'string' ? ruta : undefined;
+}
+
+/**
+ * Sustituye una dependencia del controlador con su doble de prueba.
+ *
+ * La conversion vive en una funcion generica: un
+ * `doble as unknown as TariffExportService` en linea es lo que
+ * `no-unnecessary-type-assertion` marca —y `eslint --fix` BORRA— mientras el tipo
+ * todavia no existe (fase RED), y el hook `PostToolUse` corre `--fix` en cada
+ * guardado. Acoplamiento #14 de `.claude/agents/planner.md`.
+ */
+function comoDependencia<T>(doble: Partial<Record<keyof T, unknown>>): T {
+  return doble as unknown as T;
 }
 
 describe('TariffsController - autorizacion declarada', () => {
@@ -115,6 +136,61 @@ describe('TariffsController - autorizacion declarada', () => {
     expect(posicionSearch).toBeLessThan(posicionId);
   });
 
+  /**
+   * Exportar es una LECTURA, asi que la regla "todo endpoint de escritura exige
+   * administrador" no decide este caso: es una decision de negocio tomada
+   * (diseño §2.3 y `progress/current.md`). El archivo es el catalogo entero en un
+   * objeto portable, y subirlo ya es exclusivo de administradores: un `client`
+   * que pueda bajarlo no gana ninguna capacidad, solo se lleva el catalogo.
+   */
+  it('el endpoint de exportacion exige rol de administrador', () => {
+    expect(rolesDe('exportar')).toEqual([UserRole.Admin]);
+  });
+
+  /**
+   * Mismo motivo que `search`: Nest resuelve las rutas en el orden de
+   * declaracion. Con `@Get(':id')` arriba, `GET /tariffs/export` entraria por ahi
+   * con id = "export" y devolveria 404 en vez de exportar.
+   */
+  it('la ruta export se declara antes de la ruta por id', () => {
+    const rutas = Object.getOwnPropertyNames(TariffsController.prototype)
+      .filter((n) => n !== 'constructor')
+      .map((n) => rutaDe(n as keyof TariffsController))
+      .filter((ruta) => ruta !== undefined);
+
+    expect(rutas).toContain('export');
+    expect(rutas.indexOf('export')).toBeLessThan(rutas.indexOf(':id'));
+  });
+
+  /**
+   * Misma regla que `search` y `export`, pero aqui ya habia MORDIDO en
+   * produccion: con `@Post(':id/synonyms')` declarado arriba,
+   * `POST /tariffs/import/synonyms` entra por `agregarSinonimo` con
+   * id = "import", y su `@Body(new ZodValidationPipe(crearSinonimoSchema))`
+   * rechaza el cuerpo multipart con 400 "Validacion fallida". El endpoint de
+   * importacion de sinonimos NUNCA fue alcanzable.
+   *
+   * `import` a secas se salvaba solo porque no existe ningun `@Post(':id')`; si
+   * alguien lo agrega, cae con la misma. Por eso la prueba fija las DOS rutas de
+   * importacion, no solo la que fallaba.
+   *
+   * Lo destapo B11 de la suite de Nivel B (`test/app.e2e-spec.ts`), que es lo
+   * que ningun test con mocks puede ver: el orden de declaracion solo importa
+   * cuando lo resuelve el enrutador real.
+   */
+  it('las rutas de importacion se declaran antes de la ruta por id', () => {
+    const rutas = Object.getOwnPropertyNames(TariffsController.prototype)
+      .filter((n) => n !== 'constructor')
+      .map((n) => rutaDe(n as keyof TariffsController))
+      .filter((ruta) => ruta !== undefined);
+
+    const posicionSinonimosPorId = rutas.indexOf(':id/synonyms');
+
+    expect(rutas).toContain('import/synonyms');
+    expect(rutas.indexOf('import')).toBeLessThan(posicionSinonimosPorId);
+    expect(rutas.indexOf('import/synonyms')).toBeLessThan(posicionSinonimosPorId);
+  });
+
   it('declara 201 en el alta de un arancel, no el 200 por omision', () => {
     const codigo = Reflect.getMetadata(HTTP_CODE_METADATA, manejador('crear')) as
       number | undefined;
@@ -126,6 +202,7 @@ describe('TariffsController - autorizacion declarada', () => {
 describe('TariffsController - delegacion', () => {
   let tariffs: ServicioMock;
   let importador: ImportadorMock;
+  let exportador: ExportadorMock;
   let controlador: TariffsController;
 
   beforeEach(() => {
@@ -141,9 +218,11 @@ describe('TariffsController - delegacion', () => {
       eliminarSinonimo: jest.fn(),
     };
     importador = { importarAranceles: jest.fn(), importarSinonimos: jest.fn() };
+    exportador = { prepararAlcance: jest.fn(), escribir: jest.fn() };
     controlador = new TariffsController(
       tariffs as unknown as TariffsService,
       importador as unknown as TariffImportService,
+      comoDependencia<TariffExportService>(exportador),
     );
   });
 

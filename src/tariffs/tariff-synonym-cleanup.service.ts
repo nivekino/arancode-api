@@ -319,19 +319,37 @@ export class TariffSynonymCleanupService {
       }
     }
 
-    // El id ORIGINAL: ya estaba asignado y el `bigserial` solo avanza, asi que
-    // no hay colision ni hace falta `setval`.
-    await repoTariff.insert({
-      id: respaldo.tariff.id,
-      parentId: respaldo.tariff.parentId,
-      code: respaldo.tariff.code,
-      description: respaldo.tariff.description,
-      dai: respaldo.tariff.dai,
-      externalReference: respaldo.tariff.externalReference,
-      level: respaldo.tariff.level,
-      isActive: respaldo.tariff.isActive,
-      createdBy: respaldo.tariff.createdBy,
-    });
+    // El id ORIGINAL, y con SQL explicito a proposito.
+    //
+    // `repoTariff.insert({ id, ... })` NO conserva el id: sobre una columna
+    // `@PrimaryGeneratedColumn` TypeORM descarta el valor que se le pasa y deja
+    // que la secuencia asigne otro. Medido contra PostgreSQL real: restaurando
+    // el arancel 6 la fila quedaba con id 7. El sintoma era un 23503 en
+    // `fk_synonyms_tariff` al devolver los sinonimos a un id que ya no existia,
+    // pero el daño de fondo era peor: la vuelta atras dejaba una COPIA con otra
+    // identidad, no la fila original.
+    //
+    // Ningun mock puede ver esto —es comportamiento del ORM contra el motor—,
+    // asi que lo cubre el Nivel B (B-C3 y B-C5), no una prueba unitaria.
+    //
+    // El `bigserial` no necesita `setval`: estos ids ya estaban asignados antes,
+    // asi que la secuencia va por delante y no hay colision.
+    await repoTariff.query(
+      `INSERT INTO tariffs
+         (id, parent_id, code, description, dai, external_reference, level, is_active, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        respaldo.tariff.id,
+        respaldo.tariff.parentId,
+        respaldo.tariff.code,
+        respaldo.tariff.description,
+        respaldo.tariff.dai,
+        respaldo.tariff.externalReference,
+        respaldo.tariff.level,
+        respaldo.tariff.isActive,
+        respaldo.tariff.createdBy,
+      ],
+    );
     cuenta.restoredTariffs++;
 
     for (const sinonimo of respaldo.synonyms) {
@@ -342,14 +360,21 @@ export class TariffSynonymCleanupService {
       // que guarda `{ id, description, isActive, createdBy }` para esto.
       const vive = await repoSyn.findOne({ where: { id: sinonimo.id } });
       if (vive === null) {
-        await repoSyn.insert({
-          // El id ORIGINAL, igual que con el arancel, y por el mismo motivo.
-          id: sinonimo.id,
-          tariffId: renglon.tariffId,
-          description: sinonimo.description,
-          isActive: sinonimo.isActive,
-          createdBy: sinonimo.createdBy,
-        });
+        // SQL explicito por el MISMO motivo que el arancel de arriba: `insert()`
+        // descarta el id sobre una columna generada. Aqui el defecto era latente
+        // —solo se recorre cuando hubo choque con `uq_synonyms_tariff_desc`— y
+        // por eso B-C3 no lo destapaba: lo cubre B-C5.
+        await repoSyn.query(
+          `INSERT INTO synonyms (id, tariff_id, description, is_active, created_by)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [
+            sinonimo.id,
+            renglon.tariffId,
+            sinonimo.description,
+            sinonimo.isActive,
+            sinonimo.createdBy,
+          ],
+        );
         cuenta.recreatedSynonyms++;
       } else {
         await repoSyn.update({ id: sinonimo.id }, { tariffId: renglon.tariffId });

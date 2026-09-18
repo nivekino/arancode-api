@@ -72,6 +72,22 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-solo-local-cambiame-no-es-un-secreto-real}
       AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:3000}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      # Bloque de correo OBLIGATORIO aqui, y no por gusto: este servicio arranca
+      # con NODE_ENV=production (arriba), y en production `env.validation.ts`
+      # exige MAIL_HOST —"sin correo no hay restablecimiento"—. Sin estas
+      # variables el contenedor no valida su entorno y SALE CON CODIGO 1, que es
+      # justo lo que rompio el docker-smoke de CI.
+      #
+      # Apunta a `mailpit`, que vive en el perfil `mail`. Si no se levanta ese
+      # perfil, la API arranca y sirve igual: nodemailer no conecta hasta que hay
+      # un correo que mandar. Para ejercitar el envio:
+      #   docker compose --profile app --profile mail up -d --wait
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_SECURE: ${MAIL_SECURE:-false}
+      MAIL_FROM: ${MAIL_FROM:-arancode <no-reply@arancode.local>}
+      # Su ORIGEN tiene que estar en CORS_ORIGINS (regla 4 del esquema de entorno).
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:5173/restablecer-contrasena}
     ports:
       - '${PORT:-3000}:3000'
 

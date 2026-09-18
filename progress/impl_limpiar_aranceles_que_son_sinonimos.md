@@ -362,12 +362,23 @@ corrida quedó en `[OK]`.
   trinquete **subió en esta misma pasada** a **84 / 84 / 76 / 67**, en `feature_list.json` y en
   `docs/verifications.md` §4. El gate volvió a correr después de subirlo y siguió en `[OK]`.
 
-## 9. Prueba de Nivel B — **declarada y PENDIENTE**
+## 9. Prueba de Nivel B — **PARCIALMENTE EJECUTADA** (actualizado 2026-09-18)
 
-> **No se ejecutó ni una sola de estas comprobaciones, y no se sustituyó ninguna con un mock.** En
-> esta máquina **no existe `.env`**, **no existe `sql/salida/003-datos.sql`** y **no hay una base de
-> arancode levantada**: no se puede ver ni mover una sola de las 158 filas. La suite e2e se omite sola
-> (`describe('Nivel B omitido')`) sin `DB_HOST`, `DB_NAME` y `AUTH_SECRET`.
+> ### ⚠️ Corrección al 2026-09-18: lo que esta sección decía era incorrecto
+>
+> Se declaró que el Nivel B **no se podía ejecutar en absoluto** porque no hay `.env`, ni
+> `sql/salida/003-datos.sql`, ni base. Eso era cierto **solo para los casos que necesitan el catálogo
+> real**. Los casos que corren contra el **PostgreSQL desechable de `compose.yaml`** —que nace vacío y
+> cuyos datos siembra la propia suite— **sí eran ejecutables aquí**: `scripts/e2e-docker.mjs` levanta
+> la base y solo necesita Docker.
+>
+> **B-C1, B-C3 y B-C4 se ejecutaron el 2026-09-18** (`node scripts/e2e-docker.mjs`, con `DB_PORT`
+> libre porque el 5432 estaba ocupado). **B-C3 FALLÓ**, y encontró un defecto grave que el Nivel A no
+> podía ver — ver §13. Tras corregirlo: **20/20 en verde**, con **B-C5** nuevo.
+>
+> La lección, escrita para que no se repita: *"no hay base"* no es lo mismo que *"no hay catálogo
+> real"*. Confundirlas dejó sin correr durante un día unas pruebas que sí se podían correr, y el
+> defecto llegó a `develop`.
 
 **Asignado a: Kevin (`kevinmm@kata-software.com`).** Es el responsable de ejecutar **B-C1 … B-C8**
 contra la base real, en el orden de la tabla de abajo y con las tres precondiciones cumplidas. La
@@ -382,7 +393,7 @@ esta misma sección conforme se cierren.
 | **Qué ejecuta** | Los ocho casos **B-C1 … B-C8** de la tabla de abajo |
 | **Comandos** | `GET /api/tariffs/synonym-candidates` (B-C1, B-C2, sólo lectura) · `POST …/apply` con `dryRun: true` y luego `false` (B-C3, B-C8) · `POST …/rollback` (B-C4) · `pnpm run test:e2e:docker` (B-C3, B-C4, B-C5) · `pnpm run db:cargar -- --solo-esquema` (B-C6) |
 | **Contra qué base** | B-C3, B-C4 y B-C5 contra el **PostgreSQL 17 desechable** de `compose.yaml`, que nace vacío. B-C1, B-C2, B-C6, B-C7 y B-C8 contra la **base real**, con el `pg_dump` verificado de la precondición 1 |
-| **Resultado** | **Pendiente** — ninguno ejecutado al 2026-09-17 |
+| **Resultado** | **B-C1, B-C3, B-C4 y B-C5: EJECUTADOS y en verde** el 2026-09-18 contra el PostgreSQL desechable. **B-C2, B-C6, B-C7 y B-C8: pendientes**, y lo siguen estando porque exigen el catálogo real |
 
 La pregunta **P3** del diseño (*quién firma el informe*) queda cerrada con esta asignación. **P9**
 (si hay una copia accesible de los datos) sigue abierta y es lo que bloquea B-C1 y B-C8.
@@ -582,3 +593,64 @@ Tests:       286 passed, 286 total
 | `feature_list.json` | Tres entradas nuevas en el `tdd_contract` (criterios 2, 2 y 3). `status` **sigue** en `in_review` |
 | `progress/impl_limpiar_aranceles_que_son_sinonimos.md` | §2, §3.4, §7, §9, §12 |
 | `progress/current.md` | H4 |
+
+---
+
+## 13. El defecto que encontró el Nivel B (2026-09-18)
+
+CI falló en el job `nivel-b-e2e`, en **B-C3**, con:
+
+```
+POST /api/tariffs/synonym-candidates/rollback -> 409: foreign_key_violation fk_synonyms_tariff
+expected 200 "OK", got 409 "Conflict"
+```
+
+### Cómo se diagnosticó: reproduciendo, no razonando
+
+Se reprodujo en local con `node scripts/e2e-docker.mjs` (mismo fallo, mismo caso) y se **instrumentó**
+el servicio para medir en vez de deducir. La salida:
+
+```
+[DIAG] snapshot.id=6 (string) | renglon.tariffId=6 (string) | existe tras insert=NO
+[DIAG] id esperado=6 | filas con ese code=[{"id":"7","code":"9901.11.00.001"}]
+```
+
+Los ids del respaldo eran correctos. La fila reinsertada **quedó con el id 7**.
+
+### La causa
+
+`repoTariff.insert({ id, ... })` **no conserva el id**: sobre una columna `@PrimaryGeneratedColumn`,
+TypeORM descarta el valor que se le pasa y deja que la secuencia asigne otro.
+
+El 23503 era solo el **síntoma** —devolver los sinónimos a un `tariff_id` que ya no existía—. El daño
+de fondo es peor y no lo describe el error: **la vuelta atrás dejaba una copia con otra identidad, no
+la fila original.** Cualquier referencia externa a ese id quedaba rota, y el criterio 2 de
+`acceptance` —*"se puede volver al estado anterior"*— no se cumplía aunque los conteos hubieran
+cuadrado.
+
+### Por qué ninguna prueba de Nivel A podía verlo
+
+Es comportamiento del **ORM contra el motor**. Un mock de `insert` registra la llamada con el id que
+se le pasó y devuelve lo que se le diga: confirma que el código *pidió* conservar el id, no que el id
+se haya conservado. Esta es exactamente la clase de defecto por la que el Nivel B no se sustituye.
+
+### La corrección
+
+`INSERT` con SQL explícito, en los **dos** sitios que reinsertan con id propio:
+
+1. **El arancel** — el que B-C3 destapó.
+2. **El sinónimo recreado tras un choque con `uq_synonyms_tariff_desc`** — el mismo defecto, **latente**,
+   porque B-C3 no recorre ese camino: solo ocurre cuando el término del candidato coincide con uno que
+   el destino ya tiene. Se buscó a propósito, tras entender la causa, en vez de corregir solo lo que
+   falló.
+
+Y se agregó **B-C5**, que fuerza el choque y afirma que el sinónimo vuelve **con su id original** —no
+solo que el conteo cuadre—. Sin ese caso, el defecto habría reaparecido el día que dos términos
+coincidieran, que es el caso probable y no el raro.
+
+### Resultado
+
+`node scripts/e2e-docker.mjs` → **20/20 en verde**, incluido B-C5.
+
+Registrado en la bitácora de pruebas negativas (`docs/verifications.md` §5), que es donde vive este
+tipo de hallazgo.

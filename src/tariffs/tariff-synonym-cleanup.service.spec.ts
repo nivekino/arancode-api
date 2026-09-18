@@ -70,7 +70,8 @@ interface RepoArancelesDoble {
   count: jest.Mock;
   update: jest.Mock;
   delete: jest.Mock;
-  insert: jest.Mock;
+  /** La restauracion reinserta con SQL explicito: `insert()` no conserva el id. */
+  query: jest.Mock;
 }
 
 interface RepoSinonimosDoble {
@@ -79,7 +80,8 @@ interface RepoSinonimosDoble {
   exists: jest.Mock;
   create: jest.Mock;
   save: jest.Mock;
-  insert: jest.Mock;
+  /** Igual que en aranceles: la recreacion va por SQL explicito. */
+  query: jest.Mock;
   update: jest.Mock;
   delete: jest.Mock;
   count: jest.Mock;
@@ -265,7 +267,7 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
     count: jest.fn(),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
     delete: jest.fn().mockResolvedValue({ affected: opciones.borradas ?? 1 }),
-    insert: jest.fn().mockResolvedValue({ identifiers: [] }),
+    query: jest.fn().mockResolvedValue([]),
   };
 
   const yaExiste = new Set(opciones.yaExisteEnDestino ?? []);
@@ -284,7 +286,7 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
     save: jest.fn((fila: { description: string }) =>
       Promise.resolve({ ...fila, id: `nuevo-${fila.description}` }),
     ),
-    insert: jest.fn().mockResolvedValue({ identifiers: [] }),
+    query: jest.fn().mockResolvedValue([]),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
     count: jest.fn(),
@@ -812,10 +814,13 @@ describe('TariffSynonymCleanupService.restaurar', () => {
     const resultado = await servicio.restaurar('lote-1');
 
     expect(resultado).toMatchObject({ batchId: 'lote-1', restoredTariffs: 1, restoredChildren: 1 });
-    // El id ORIGINAL, no uno nuevo: los ids borrados son la memoria de la
-    // operacion y el `bigserial` solo avanza, asi que no hay colision.
-    expect(aranceles.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ id: ID_CANDIDATO, code: '0901.21.00.001' }),
+    // El id ORIGINAL, no uno nuevo, y por SQL EXPLICITO: `insert()` descarta el
+    // id sobre una columna generada y la secuencia asigna otro — medido contra
+    // PostgreSQL real, ver docs/verifications.md seccion 5. Esta prueba fija que
+    // el id viaja como parametro; que el motor lo respete lo prueba B-C3.
+    expect(aranceles.query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO tariffs'),
+      expect.arrayContaining([ID_CANDIDATO, '0901.21.00.001']),
     );
     expect(aranceles.update).toHaveBeenCalledWith({ id: '8500' }, { parentId: ID_CANDIDATO });
   });
@@ -828,7 +833,7 @@ describe('TariffSynonymCleanupService.restaurar', () => {
     });
 
     await expect(servicio.restaurar('lote-1')).rejects.toBeInstanceOf(ConflictException);
-    expect(aranceles.insert).not.toHaveBeenCalled();
+    expect(aranceles.query).not.toHaveBeenCalled();
     expect(aranceles.update).not.toHaveBeenCalled();
   });
 
@@ -856,13 +861,13 @@ describe('TariffSynonymCleanupService.restaurar', () => {
     });
     // Con su id ORIGINAL, su descripcion, su estado y su autor: la misma fila, no
     // una parecida.
-    expect(sinonimos.insert).toHaveBeenCalledWith({
-      id: '9001',
-      tariffId: ID_CANDIDATO,
-      description: 'CAFE EN POLVO',
-      isActive: true,
-      createdBy: 'usr_capturista',
-    });
+    expect(sinonimos.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO synonyms'), [
+      '9001',
+      ID_CANDIDATO,
+      'CAFE EN POLVO',
+      true,
+      'usr_capturista',
+    ]);
   });
 
   /**

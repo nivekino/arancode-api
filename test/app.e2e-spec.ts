@@ -557,6 +557,69 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
         expect.arrayContaining([TERMINO_PREVIO, TERMINO_PROPIO, TERMINO_CANDIDATO]),
       );
     });
+
+    /**
+     * B-C5. El camino que B-C3 NO recorre: cuando el termino propio del candidato
+     * choca con uno que el destino YA tiene, la limpieza lo BORRA en vez de
+     * reasignarlo, y la vuelta atras tiene que RECREARLO con su id original.
+     *
+     * Existe porque ahi vivia un defecto latente del mismo tipo que el que tiro
+     * B-C3: `repoSyn.insert({ id, ... })` no conserva el id sobre una columna
+     * generada. Sin este caso, la recreacion seguiria sin cubrirse y el defecto
+     * reaparecería el dia que un termino coincida — que es el caso mas probable,
+     * no el raro.
+     */
+    it('B-C5: un sinonimo borrado por chocar con el destino se recrea con su id original', async () => {
+      const { candidatoId, destinoId } = await sembrarPar();
+
+      // Se fuerza el choque: el destino gana un termino identico al propio del
+      // candidato, que es lo que hace saltar `uq_synonyms_tariff_desc`.
+      await dataSource.query(
+        `INSERT INTO synonyms (tariff_id, description, is_active) VALUES ($1, $2, true)`,
+        [destinoId, TERMINO_PROPIO],
+      );
+      const [propio] = await dataSource.query<{ id: string }[]>(
+        'SELECT id::text AS id FROM synonyms WHERE tariff_id = $1 AND description = $2',
+        [candidatoId, TERMINO_PROPIO],
+      );
+      const idPropio = String(propio?.id);
+
+      const cookie = await iniciarSesion(CORREO);
+      const sinonimosAntes = await contar('SELECT count(*)::text AS n FROM synonyms');
+
+      const aplicacion = await request(servidor)
+        .post('/api/tariffs/synonym-candidates/apply')
+        .set('Cookie', cookie)
+        .send({ items: [{ tariffId: candidatoId, targetTariffId: destinoId }], dryRun: false })
+        .expect(200);
+      const lote = aplicacion.body as {
+        resource: { batchId: string; skippedDuplicateSynonyms: number };
+      };
+
+      // El termino propio se borro por duplicado, no se reasigno.
+      expect(lote.resource.skippedDuplicateSynonyms).toBe(1);
+      expect(
+        await contar('SELECT count(*)::text AS n FROM synonyms WHERE id = $1', [idPropio]),
+      ).toBe(0);
+
+      const restauracion = await request(servidor)
+        .post('/api/tariffs/synonym-candidates/rollback')
+        .set('Cookie', cookie)
+        .send({ batchId: lote.resource.batchId })
+        .expect(200);
+
+      // Recreado CON SU ID: una fila nueva con otro id seria "parecida", no la
+      // misma, y cualquier referencia externa a ese id quedaria rota.
+      expect(
+        (restauracion.body as { resource: { recreatedSynonyms: number } }).resource,
+      ).toMatchObject({ recreatedSynonyms: 1 });
+      const [recreado] = await dataSource.query<{ tariff_id: string }[]>(
+        'SELECT tariff_id::text AS tariff_id FROM synonyms WHERE id = $1',
+        [idPropio],
+      );
+      expect(String(recreado?.tariff_id)).toBe(candidatoId);
+      expect(await contar('SELECT count(*)::text AS n FROM synonyms')).toBe(sinonimosAntes);
+    });
   });
 
   describe('busqueda contra la base real', () => {

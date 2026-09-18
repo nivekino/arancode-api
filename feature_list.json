@@ -264,7 +264,7 @@
           "nivel": "B",
           "test": "B-C1: el informe contra la base real lista los 158 candidatos y reporta su clasificacion",
           "archivo": "test/app.e2e-spec.ts",
-          "nota": "Los 158, el tamano de cada cubo y la tasa de acierto solo existen contra la base real. PENDIENTE: no hay base en esta maquina (bloqueado por la pregunta P9 del diseno)."
+          "nota": "EJECUTADA el 2026-09-18 contra el PostgreSQL desechable de compose.yaml (verde) con datos sembrados por la suite. Lo que sigue PENDIENTE es la medicion contra el catalogo real: los 158, el tamano de cada cubo y la tasa de acierto solo existen ahi (bloqueado por la pregunta P9 del diseno)."
         },
         {
           "criterio": 2,
@@ -320,7 +320,7 @@
           "nivel": "B",
           "test": "B-C3: aplicar y restaurar contra PostgreSQL real deja los conteos exactamente como estaban",
           "archivo": "test/app.e2e-spec.ts",
-          "nota": "Escrita en test/app.e2e-spec.ts contra el PostgreSQL desechable de compose.yaml. PENDIENTE de ejecutar: no hay base en esta maquina."
+          "nota": "EJECUTADA el 2026-09-18. FALLO la primera vez con 23503 en fk_synonyms_tariff y destapo que repoTariff.insert({id,...}) no conserva el id sobre una columna generada: la restauracion dejaba una copia con otra identidad. Corregido con INSERT explicito; verde en 20/20. Ver docs/verifications.md seccion 5."
         },
         {
           "criterio": 3,
@@ -376,7 +376,7 @@
           "nivel": "B",
           "test": "B-C4: tras aplicar contra la base real, ningun sinonimo previo del destino desaparecio",
           "archivo": "test/app.e2e-spec.ts",
-          "nota": "El conjunto de TERMINOS del destino, no el numero de filas. PENDIENTE de ejecutar: no hay base en esta maquina."
+          "nota": "EJECUTADA el 2026-09-18 contra el PostgreSQL desechable (verde). El conjunto de TERMINOS del destino, no el numero de filas."
         },
         {
           "criterio": 3,
@@ -412,6 +412,13 @@
           "test": "un destino que es a su vez candidato del mismo lote se rechaza con 400",
           "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
           "nota": "T29. Padre e hijo pueden salir los dos en el informe: si el destino tambien se borra, el ON DELETE CASCADE se lleva los sinonimos recien movidos. Es un 400 de negocio, no un 500 por descuadre."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": "B-C5: un sinonimo borrado por chocar con el destino se recrea con su id original",
+          "archivo": "test/app.e2e-spec.ts",
+          "nota": "Agregada el 2026-09-18. Cubre el camino que B-C3 NO recorre: la recreacion tras un choque con uq_synonyms_tariff_desc, donde vivia el mismo defecto del id latente. EJECUTADA y verde."
         }
       ]
     },

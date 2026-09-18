@@ -1109,6 +1109,75 @@
           "nota": "Exportar con --max-old-space-size acotado y medir, contra el PostgreSQL desechable de compose.yaml. Los mocks no tienen 11,306 filas."
         }
       ]
+    },
+    {
+      "id": 7,
+      "name": "el_informe_revela_los_sinonimos_que_se_borraran",
+      "title": "Que el dryRun sea lo que se firma, y que el informe declare que no puede anticipar los borrados",
+      "description": "Ensayo del 2026-09-18 contra copia del catalogo real. El informe que una persona firma no revela que la operacion borra filas de `synonyms`. Se intento reportarlo con una consulta sobre el estado previo y SE MIDIO QUE NO SE PUEDE: aislado, un candidato no produce ninguna colision; los 158 juntos producen 106. Hay 68 destinos para 158 candidatos y hasta 13 candidatos por destino, asi que las colisiones LAS CREA EL PROPIO LOTE al avanzar -cada candidato inserta su termino y mueve sus sinonimos al destino, y el siguiente choca contra lo que el anterior acaba de poner-. Un campo estatico diria 'se borran 0' cuando se borran 106: peor que no tenerlo. Solo `dryRun` lo sabe, porque simula el lote completo en orden. La feature hace que ESO sea lo que se firma, y lo hace cumplir el servidor en vez de confiarlo a un procedimiento escrito.",
+      "acceptance": [
+        "El informe declara en su contrato y en Swagger que NO puede anticipar cuantas filas de sinonimo se borraran, y por que: las colisiones las produce el propio lote al avanzar.",
+        "`apply` con `dryRun: true` sigue reportando esos conteos, y es la unica fuente de ese numero.",
+        "`apply` con `dryRun: false` EXIGE que quien llama confirme el conteo que vio en el dryRun, y se rechaza con un error de negocio si la realidad ya no coincide.",
+        "El informe sigue siendo de lectura pura: no abre transaccion ni escribe."
+      ],
+      "needs_design": false,
+      "needs_design_motivo": "No dispara ningun criterio: no toca esquema, ni autenticacion, ni agrega dependencia, ni es una operacion de varios pasos. El campo de confirmacion es un campo mas en un contrato que ya existe, y la comprobacion vive DENTRO de la transaccion que ya existe. Que se puede y que no se puede anticipar quedo decidido por la ejecucion del Nivel B del 2026-09-18, no por una discusion de diseño.",
+      "tdd": true,
+      "status": "done",
+      "origen": "Hallazgo del Nivel B ejecutado el 2026-09-18 sobre una copia desechable del catalogo real (11,306 aranceles). Ver progress/impl_limpiar_aranceles_que_son_sinonimos.md seccion 14 y docs/verifications.md seccion 5. Redefinida el 2026-09-18 tras medir que el enfoque estatico es inviable; Kevin eligio 'el dryRun es lo que se firma'.",
+      "red_modo": "nuevo",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el informe declara en Swagger que no puede anticipar cuantas filas de sinonimo se borraran y que solo el dryRun lo sabe",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T1. Se afirma sobre el metadato de @ApiOperation, que es la descripcion que quien lee /api/docs ve de verdad. El comentario del esquema de zod dice lo mismo y se verifica leyendo: un comentario de JSDoc no existe en runtime."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "el ensayo reporta las colisiones que crea el propio lote al avanzar, que ninguna consulta sobre el estado previo puede ver",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T2. Criterio de PRESERVACION: el comportamiento ya existia, asi que nace verde y su rojo se demuestra por MUTACION (paso 6 de aplicarEnTransaccion mirando al candidato en vez de al destino). Descrito en la Evidencia RED, seccion 4.3 del impl. Dos candidatos al mismo destino con el mismo termino: el destino no lo tiene antes de empezar y aun asi se borra una fila."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "el contrato de apply exige la confirmacion del ensayo cuando dryRun es false y la prohibe cuando es true",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T3a. La regla vive en el UNICO esquema de zod del contrato, de donde salen la validacion, el tipo y Swagger. Prohibida con dryRun true: pedir el ensayo no confirma nada, y aceptar el campo ahi sugeriria que si."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "si lo confirmado no coincide con lo que la transaccion encuentra, el lote se rechaza y no se confirma",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T3b. El corazon de la feature. La comparacion es contra los conteos MEDIDOS dentro de la misma transaccion, y el descuadre se lanza ahi: ConflictException y sin COMMIT. El mensaje solo lleva numeros."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "apply con dryRun false y sin confirmacion no escribe: el servidor la exige aunque el contrato no la filtre",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T3c. El pipe es la primera puerta; esta es la segunda. Un servicio que confia en que alguien mas valido es un servicio que se aplica entero el dia que lo llaman por otro camino."
+        },
+        {
+          "criterio": 3,
+          "nivel": "B",
+          "test": "B-C9: el servidor exige la confirmacion del ensayo contra la base real y rechaza la incorrecta sin COMMIT",
+          "archivo": "test/app.e2e-spec.ts",
+          "nota": "El Nivel A fija la aritmetica con dobles; lo que no puede demostrar es que el rechazo ocurra SIN COMMIT contra el motor. El ensayo contra el CATALOGO REAL (158 candidatos, 68 destinos, 106 filas) es la ejecucion MANUAL del mismo par de llamadas y la corre el leader: esta declarada como PENDIENTE en progress/impl_el_informe_revela_los_sinonimos_que_se_borraran.md."
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "el informe no escribe nada: no abre transaccion ni llama a save, update o delete",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T4. Criterio de preservacion. Apunta a la prueba que la feature #2 ya tenia y que NO se toco: escribir una segunda que afirme lo mismo no añade garantia, añade una copia que se puede desincronizar. Al revertir la subconsulta, el informe vuelve a ser un solo SELECT sin transaccion."
+        }
+      ]
     }
   ]
 }

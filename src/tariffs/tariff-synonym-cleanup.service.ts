@@ -20,6 +20,7 @@ import { TariffLevel } from './enums/tariff-level.enum';
 import type {
   AplicarLimpiezaDto,
   CandidatoSinonimoDto,
+  ConfirmacionLimpiezaDto,
   ConteosLimpiezaDto,
   CuboCandidato,
   InformeCandidatosDto,
@@ -180,6 +181,13 @@ export class TariffSynonymCleanupService {
    * No decide nada por su cuenta (D11): la persona dice cual es el arancel real y
    * este metodo verifica, con bloqueo y dentro de la transaccion, que siga siendo
    * verdad.
+   *
+   * Con `dryRun: false` **exige** ademas `dto.confirmed`: los conteos que el
+   * ensayo devolvio sobre este mismo lote. Se comparan con los MEDIDOS dentro de
+   * la transaccion (`afirmarConfirmacion`), y un descuadre la deja sin `COMMIT`.
+   * El ensayo y la aplicacion real recorren **el mismo camino** —la unica
+   * diferencia es la `ReversionDeEnsayo` del final—, que es lo que hace que el
+   * numero confirmado signifique algo.
    */
   async aplicar(dto: AplicarLimpiezaDto, usuarioId: string | null): Promise<ResultadoLimpiezaDto> {
     // Paso 1: la guarda del acoplamiento 13 convertida en un 400 de negocio. En
@@ -509,6 +517,17 @@ export class TariffSynonymCleanupService {
           'el conteo no cuadra y la transaccion no se confirma.',
       );
     }
+
+    // Paso 8b: lo que se FIRMO contra lo que la operacion encontro.
+    //
+    // Va aqui, no antes: `skippedDuplicateSynonyms` solo es definitivo cuando el
+    // lote entero recorrio sus renglones —las colisiones las crea el propio lote
+    // al avanzar— y el borrado ya informo cuantas filas afecto de verdad. Y va
+    // TODAVIA dentro de la transaccion: si no cuadra, se lanza y no hay COMMIT.
+    afirmarConfirmacion(dto, {
+      synonymRowsToDelete: skippedDuplicateSynonyms,
+      tariffsToRemove: borrado.affected ?? 0,
+    });
 
     // Paso 9: el respaldo tiene que existir, y los conteos tienen que cuadrar.
     // Todo esto TODAVIA dentro de la transaccion: si algo falla, no hay COMMIT.
@@ -840,6 +859,57 @@ function resumir(candidatos: CandidatoSinonimoDto[]): ResumenCandidatosDto {
     withCollision,
     outOfScope,
   };
+}
+
+/**
+ * El ensayo es lo que se firma: lo CONFIRMADO contra lo que la operacion ENCONTRO.
+ *
+ * Existe porque el informe **no puede** anticipar cuantas filas de `synonyms` se
+ * borraran —las colisiones las crea el propio lote al avanzar, medido el
+ * 2026-09-18: un candidato aislado produce 0 y los 158 juntos produjeron 106— y
+ * el unico que conoce ese numero es `apply` con `dryRun: true`. Sin esta guarda,
+ * "corre el ensayo antes de aplicar" es un procedimiento escrito que alguien se
+ * salta; con ella, lo hace cumplir el servidor.
+ *
+ * Se llama TODAVIA dentro de la transaccion, asi que un descuadre la deja sin
+ * `COMMIT` en vez de dar por buena una operacion que nadie firmo. Un
+ * `ConflictException` (409) es lo coherente con el resto del servicio: el estado
+ * del catalogo cambio respecto de lo que quien llama creia.
+ *
+ * El mensaje solo lleva **numeros**: ninguna descripcion del catalogo ni ningun
+ * id sale en el, porque este texto viaja al cliente y a la bitacora.
+ */
+function afirmarConfirmacion(dto: AplicarLimpiezaDto, encontrado: ConfirmacionLimpiezaDto): void {
+  // El ensayo PRODUCE el numero; no hay nada que confirmar al pedirlo.
+  if (dto.dryRun) return;
+
+  const confirmado = dto.confirmed;
+  if (confirmado === undefined) {
+    throw new ConflictException(
+      'El lote no se aplico: para escribir de verdad hay que confirmar los conteos que ' +
+        'devolvio el ensayo (dryRun). Corre el ensayo sobre este mismo lote y vuelve a ' +
+        'intentarlo con su resultado.',
+    );
+  }
+
+  const etiquetas: [keyof ConfirmacionLimpiezaDto, string][] = [
+    ['synonymRowsToDelete', 'filas de sinonimo por borrar'],
+    ['tariffsToRemove', 'aranceles por retirar'],
+  ];
+  const descuadres = etiquetas
+    .filter(([campo]) => confirmado[campo] !== encontrado[campo])
+    .map(
+      ([campo, etiqueta]) =>
+        `${etiqueta}: se confirmaron ${confirmado[campo]} y se encontraron ${encontrado[campo]}`,
+    );
+
+  if (descuadres.length > 0) {
+    throw new ConflictException(
+      `El lote no se aplico porque lo confirmado ya no coincide con lo que la operacion ` +
+        `encontro (${descuadres.join('; ')}): la transaccion no se confirma. Vuelve a correr el ` +
+        'ensayo (dryRun) y firma el resultado nuevo.',
+    );
+  }
 }
 
 /**

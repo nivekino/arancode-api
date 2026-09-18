@@ -270,24 +270,51 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
     query: jest.fn().mockResolvedValue([]),
   };
 
-  const yaExiste = new Set(opciones.yaExisteEnDestino ?? []);
+  /**
+   * Que termino vive en que arancel **ahora mismo**.
+   *
+   * Es un conjunto VIVO y no una lista fija a proposito: `uq_synonyms_tariff_desc`
+   * la comprueba PostgreSQL contra el estado del momento, y dentro de una
+   * transaccion ese estado incluye lo que los renglones ANTERIORES del mismo lote
+   * acaban de escribir. Un doble que solo mirara el estado previo no podria
+   * reproducir la colision que el lote se crea a si mismo — que es justo lo que
+   * el ensayo del 2026-09-18 contra el catalogo real midio (158 candidatos, 68
+   * destinos, 106 filas borradas) y lo que ninguna consulta previa puede ver.
+   */
+  const clave = (tariffId: string, description: string) =>
+    `${tariffId.length}:${tariffId}:${description}`;
+  const propios = opciones.sinonimosPropios ?? [];
+  const yaExiste = new Set(
+    (opciones.yaExisteEnDestino ?? []).map((termino) => clave(ID_DESTINO, termino)),
+  );
   const vivos = new Map((opciones.sinonimosVivos ?? []).map((fila) => [fila.id, fila]));
   const sinonimos: RepoSinonimosDoble = {
-    find: jest.fn().mockResolvedValue(opciones.sinonimosPropios ?? []),
+    // Filtra por arancel, como lo haria la base: con dos candidatos en el mismo
+    // lote, devolver la lista entera le daria a los dos las MISMAS filas.
+    find: jest.fn((consulta: { where: { tariffId: string } }) =>
+      Promise.resolve(propios.filter((fila) => fila.tariffId === consulta.where.tariffId)),
+    ),
     // La fila que ya no existe devuelve `null`, como la devolveria PostgreSQL:
     // es lo que distingue "reasignar" de "recrear".
     findOne: jest.fn((consulta: { where: { id: string } }) =>
       Promise.resolve(vivos.get(consulta.where.id) ?? null),
     ),
-    exists: jest.fn((consulta: { where: { description: string } }) =>
-      Promise.resolve(yaExiste.has(consulta.where.description)),
+    exists: jest.fn((consulta: { where: { tariffId: string; description: string } }) =>
+      Promise.resolve(yaExiste.has(clave(consulta.where.tariffId, consulta.where.description))),
     ),
     create: jest.fn((fila: object) => fila),
-    save: jest.fn((fila: { description: string }) =>
-      Promise.resolve({ ...fila, id: `nuevo-${fila.description}` }),
-    ),
+    save: jest.fn((fila: { tariffId: string; description: string }) => {
+      yaExiste.add(clave(fila.tariffId, fila.description));
+      return Promise.resolve({ ...fila, id: `nuevo-${fila.description}` });
+    }),
     query: jest.fn().mockResolvedValue([]),
-    update: jest.fn().mockResolvedValue({ affected: 1 }),
+    update: jest.fn((criterio: { id: string }, cambios: { tariffId?: string }) => {
+      const movido = propios.find((fila) => fila.id === criterio.id);
+      if (movido !== undefined && cambios.tariffId !== undefined) {
+        yaExiste.add(clave(cambios.tariffId, movido.description));
+      }
+      return Promise.resolve({ affected: 1 });
+    }),
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
     count: jest.fn(),
   };
@@ -376,9 +403,23 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
   };
 }
 
-/** Lote aprobado de un solo renglon, el caso mecanico del cubo A. */
-function loteDeUno(dryRun = false) {
-  return { items: [{ tariffId: ID_CANDIDATO, targetTariffId: ID_DESTINO }], dryRun };
+/**
+ * Lote aprobado de un solo renglon, el caso mecanico del cubo A.
+ *
+ * Con `dryRun: false` viaja la confirmacion de lo que el ensayo devolvio
+ * (feature #7): el escenario por omision no borra ninguna fila de `synonyms` y
+ * retira un arancel. Con `dryRun: true` el campo NO viaja: pedir el ensayo no
+ * confirma nada, y el contrato lo prohibe ahi.
+ */
+function loteDeUno(
+  dryRun = false,
+  confirmado: { synonymRowsToDelete: number; tariffsToRemove: number } = {
+    synonymRowsToDelete: 0,
+    tariffsToRemove: 1,
+  },
+) {
+  const items = [{ tariffId: ID_CANDIDATO, targetTariffId: ID_DESTINO }];
+  return dryRun ? { items, dryRun } : { items, dryRun, confirmed: confirmado };
 }
 
 // ---------------------------------------------------------------------------
@@ -734,7 +775,12 @@ describe('TariffSynonymCleanupService.aplicar', () => {
       sinonimosDespues: 500,
     });
 
-    const resultado = await servicio.aplicar(loteDeUno(), 'usr_admin');
+    // Se firmo lo que el ensayo devuelve para ESTE escenario: una fila de
+    // sinonimo borrada por duplicado y un arancel retirado.
+    const resultado = await servicio.aplicar(
+      loteDeUno(false, { synonymRowsToDelete: 1, tariffsToRemove: 1 }),
+      'usr_admin',
+    );
 
     // El lote SIGUE adelante y la omision queda contada: abortar 158 renglones
     // por una repeticion seria castigar a quien reviso el informe.
@@ -1003,6 +1049,131 @@ describe('TariffSynonymCleanupService - conteos del informe', () => {
     // no existe ninguno. Un lote sin renglones de respaldo seria un borrado sin
     // vuelta atras.
     await expect(servicio.aplicar(loteDeUno(), 'usr_admin')).rejects.toThrow(/respaldo/i);
+    expect(estado.revirtio).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Feature #7 - El dryRun es lo que se firma
+//
+// El ensayo del 2026-09-18 contra una copia del catalogo real (11,306 aranceles)
+// midio que el informe NO puede anticipar cuantas filas de `synonyms` se
+// borraran: aislado, un candidato produce 0 colisiones; los 158 juntos producen
+// 106. Hay 68 destinos para 158 candidatos y hasta 13 candidatos apuntando al
+// mismo destino, asi que LAS COLISIONES LAS CREA EL PROPIO LOTE al avanzar. El
+// enfoque anterior —una subconsulta sobre el estado previo— reportaba 0 mientras
+// se borraban 106, y se revirtio: un numero que miente en la firma de una
+// operacion destructiva es peor que no tener el campo.
+//
+// Lo que queda es hacer cumplir por codigo lo que de otro modo seria un
+// procedimiento escrito que alguien se salta: el `dryRun` es lo que se firma.
+// ---------------------------------------------------------------------------
+
+describe('TariffSynonymCleanupService - el dryRun es lo que se firma', () => {
+  const ID_CANDIDATO_2 = '8413';
+  const TERMINO_COMPARTIDO = 'CAFE EN GRANO';
+
+  /**
+   * Criterio 2. Dos candidatos, un solo destino y el MISMO termino colgando de
+   * cada uno. En el estado previo el destino no tiene ninguno de los dos, asi que
+   * cualquier consulta sobre ese estado contaria 0 filas por borrar. El primer
+   * renglon mueve su sinonimo al destino; el segundo choca contra lo que el
+   * primero acaba de poner y su fila se BORRA.
+   *
+   * Es el mecanismo exacto que el ensayo midio, reducido a su minima expresion:
+   * por eso `apply` con `dryRun: true` es la unica fuente del numero.
+   */
+  it('el ensayo reporta las colisiones que crea el propio lote al avanzar, que ninguna consulta sobre el estado previo puede ver', async () => {
+    const { servicio, estado } = crearEscenario({
+      bloqueadas: [
+        filaCandidatoBloqueada(),
+        filaCandidatoBloqueada({
+          id: ID_CANDIDATO_2,
+          code: '0901.21.00.002',
+          description: 'CAFE TOSTADO ENTERO',
+        }),
+        filaDestinoBloqueada(),
+      ],
+      sinonimosPropios: [
+        { id: '9001', tariffId: ID_CANDIDATO, description: TERMINO_COMPARTIDO, isActive: true },
+        { id: '9002', tariffId: ID_CANDIDATO_2, description: TERMINO_COMPARTIDO, isActive: true },
+      ],
+      // El destino NO tiene ninguno de los dos terminos antes de empezar: ese es
+      // el punto. La colision no existe hasta que el lote la crea.
+      yaExisteEnDestino: [],
+      borradas: 2,
+      arancelesDespues: 11304,
+      // 500 + 2 terminos creados - 1 fila borrada por duplicado.
+      sinonimosDespues: 501,
+      n5n5Despues: 156,
+    });
+
+    const ensayo = await servicio.aplicar(
+      {
+        items: [
+          { tariffId: ID_CANDIDATO, targetTariffId: ID_DESTINO },
+          { tariffId: ID_CANDIDATO_2, targetTariffId: ID_DESTINO },
+        ],
+        dryRun: true,
+      },
+      'usr_admin',
+    );
+
+    expect(ensayo.skippedDuplicateSynonyms).toBe(1);
+    expect(ensayo.reassignedSynonyms).toBe(1);
+    expect(estado.revirtio).toBe(true);
+  });
+
+  /**
+   * Criterio 3, el corazon de la feature. Lo confirmado se compara con lo que la
+   * transaccion MIDIO, y el descuadre se lanza todavia dentro de ella: no hay
+   * `COMMIT`. Un `ConflictException` es lo coherente con el resto del servicio
+   * (`restaurar` ya responde 409 ante un lote ya restaurado).
+   *
+   * El mensaje dice que se esperaba y que se encontro, y solo con numeros:
+   * ninguna descripcion del catalogo ni ningun id sale en el.
+   */
+  it('si lo confirmado no coincide con lo que la transaccion encuentra, el lote se rechaza y no se confirma', async () => {
+    const { servicio, estado, aranceles } = crearEscenario({
+      sinonimosPropios: [
+        { id: '9001', tariffId: ID_CANDIDATO, description: 'CAFE EN POLVO', isActive: true },
+      ],
+      yaExisteEnDestino: ['CAFE EN POLVO'],
+      // 500 + 1 termino creado - 1 fila borrada por duplicado.
+      sinonimosDespues: 500,
+    });
+
+    // Se firmo "no se borra ninguna fila de sinonimo" y la operacion encuentra 1.
+    await expect(
+      servicio.aplicar(
+        {
+          items: [{ tariffId: ID_CANDIDATO, targetTariffId: ID_DESTINO }],
+          dryRun: false,
+          confirmed: { synonymRowsToDelete: 0, tariffsToRemove: 1 },
+        },
+        'usr_admin',
+      ),
+    ).rejects.toThrow(ConflictException);
+    expect(estado.revirtio).toBe(true);
+    expect(aranceles.update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Criterio 3, la otra mitad: el servidor no confia en que el contrato haya
+   * filtrado. Que `confirmed` sea obligatorio en el esquema de zod es la primera
+   * puerta; esta es la segunda, y es la que sostiene la promesa aunque alguien
+   * llame al servicio por otro camino.
+   */
+  it('apply con dryRun false y sin confirmacion no escribe: el servidor la exige aunque el contrato no la filtre', async () => {
+    const { servicio, estado } = crearEscenario();
+
+    // A proposito SIN `confirmed`, que es justo lo que el pipe habria filtrado.
+    await expect(
+      servicio.aplicar(
+        { items: [{ tariffId: ID_CANDIDATO, targetTariffId: ID_DESTINO }], dryRun: false },
+        'usr_admin',
+      ),
+    ).rejects.toThrow(ConflictException);
     expect(estado.revirtio).toBe(true);
   });
 });

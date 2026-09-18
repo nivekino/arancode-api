@@ -654,3 +654,72 @@ coincidieran, que es el caso probable y no el raro.
 
 Registrado en la bitácora de pruebas negativas (`docs/verifications.md` §5), que es donde vive este
 tipo de hallazgo.
+
+---
+
+## 14. Ensayo completo contra una copia del catálogo real (2026-09-18)
+
+Kevin señaló que **sí existe el catálogo real**: `raulzpxr_arancode.sql`, el volcado MySQL del sistema
+heredado. Con él se montó una copia desechable en PostgreSQL y se ejecutó lo que estaba pendiente.
+
+> ⚠️ **Nada de esto tocó producción.** Se convirtieron **sólo** `tariffs` y `synonyms` — `users`,
+> `usermeta`, `auth_tokens` y `roles` traen credenciales y no se leyeron—, se cargaron en el
+> PostgreSQL efímero de `compose.yaml` y el contenedor se borró al terminar.
+
+### Lo que la conversión encontró antes de cargar nada
+
+El validador se detuvo con **137 pares `(tariff_id, description)` repetidos**, que el
+`uq_synonyms_tariff_desc` del esquema nuevo rechaza y el viejo no tenía. Son **200 filas**: se
+deduplicó conservando la de menor id —la primera capturada— y se reportó el conteo. De 3,054
+sinónimos quedaron **2,854**. Todo lo demás entró limpio: descripciones presentes, niveles en 1..5,
+padres existentes, sin autopadres, códigos únicos y `dai` dentro de `numeric(6,2)`.
+
+La carga cuadró con lo documentado: **11,306 aranceles** y **11,207 relaciones padre-hijo** — que es
+11,048 deducibles del código + los 158 irregulares + la fila sin código.
+
+### Casos ejecutados
+
+| Caso | Resultado |
+|---|---|
+| **B-C1** | **158** candidatos. Cubos **A=72, B=86, C=0, D=0** |
+| **B-C2** | **86** con sinónimos propios; **0** con hijos propios; 0 con DAI capturado |
+| **B-C3** | `dryRun` sobre los 158: conteos esperados, base intacta |
+| **B-C4** | Aplicar y **revertir los 158 completos**: conteos exactos de vuelta |
+| **B-C6** | `--solo-esquema` dos veces sobre base poblada: reejecutable |
+| **B-C7** | Término migrado encontrado por `scope=synonyms`, **sin acentos**, con los GIN **sin reconstruir** |
+
+**B-C8 sigue pendiente**: es la corrida sobre la base de producción y exige la firma del informe.
+
+### La validación que más vale: el rollback a escala
+
+```
+restoredTariffs: 158   recreatedSynonyms: 106   reassignedSynonyms: 66
+counts: tariffs 11306, synonyms 2854, orphanTariffs 99, levelFiveOnLevelFive 158
+```
+
+Idénticos a `counts.before`. Y las **identidades** se conservaron, no sólo los conteos: el candidato
+`11302` volvió con su id, su código `0105.94.00.001` y su padre `3392`; no quedaron ids de sinónimo
+duplicados; y el máximo de `synonyms.id` siguió siendo **3121**, así que la secuencia no filtró ids
+nuevos.
+
+**Los 106 recreados son exactamente el camino donde vivía el defecto del §13.** No era el caso raro:
+es el **62%** de los 172 sinónimos propios. Sin esa corrección, la vuelta atrás habría perdido 106
+filas en silencio, contándolas como restauradas.
+
+### El hallazgo que abre la feature #7
+
+El `dryRun` reveló `skippedDuplicateSynonyms: 106`, pero **el informe no lo dice**. Su `summary` trae
+`withCollision: 0`, y es correcto en lo que mide —ningún candidato choca con un término del padre,
+`skippedDuplicateTerms: 0`—, pero **no existe ningún campo que informe cuántos sinónimos propios
+chocarán con los del destino**, y ésos se borran.
+
+Quien firma ve *"se mueven 158 aranceles"* y no ve *"y además desaparecen 106 términos"*. Son
+recuperables por `rollback`, pero debe saberlo **antes**. Queda como **feature #7**
+(`el_informe_revela_los_sinonimos_que_se_borraran`).
+
+### La corrección del arancel 8685 (feature #3), ensayada de punta a punta
+
+Contra la misma copia: `SIN-CODIGO-8685` → **`7307.22.00.000`**, nivel 5, padre 793, **4 sinónimos
+intactos**, 0 filas con el prefijo. La vuelta atrás desde `respaldo_arancel_8685` devolvió el estado
+anterior y se pudo reaplicar. Los tres hermanos quedaron consistentes y comparten `dai = 5.00`, que es
+una corroboración más de que la fila pertenece a ese grupo.

@@ -1,10 +1,12 @@
 import { GUARDS_METADATA, HTTP_CODE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { DECORATORS } from '@nestjs/swagger';
 import { SearchScope } from '../searches/search-scope.enum';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { SessionGuard, type UsuarioAutenticado } from '../auth/guards/session.guard';
 import { ROLES_METADATA } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../users/enums/user-role.enum';
 import { TariffsController } from './tariffs.controller';
+import { aplicarLimpiezaSchema } from './dto/tariff-cleanup.dto';
 import type { TariffExportService } from './tariff-export.service';
 import type { TariffImportService } from './tariff-import.service';
 import type { TariffSynonymCleanupService } from './tariff-synonym-cleanup.service';
@@ -347,5 +349,66 @@ describe('TariffsController - delegacion', () => {
 
     expect(importador.importarSinonimos).toHaveBeenCalledWith(archivo.buffer, 'usr_1');
     expect(importador.importarAranceles).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Feature #7 - El dryRun es lo que se firma
+//
+// El ensayo del 2026-09-18 contra una copia del catalogo real midio que el
+// informe NO puede anticipar cuantas filas de `synonyms` se borraran: un
+// candidato aislado produce 0 colisiones y los 158 juntos producen 106, porque
+// hay 68 destinos para 158 candidatos y las colisiones LAS CREA EL PROPIO LOTE
+// al avanzar. Solo `apply` con `dryRun: true` lo sabe, porque simula el lote
+// completo en orden.
+//
+// De ahi los dos hechos que este bloque fija: que el informe DECLARE su limite,
+// y que el contrato de `apply` EXIJA la confirmacion de lo que el ensayo midio.
+// ---------------------------------------------------------------------------
+
+describe('TariffsController - el contrato de la limpieza declara su limite', () => {
+  /** Descripcion de Swagger declarada en un metodo del controlador. */
+  function descripcionDe(metodo: keyof TariffsController): string {
+    const operacion = Reflect.getMetadata(DECORATORS.API_OPERATION, manejador(metodo)) as
+      { description?: string } | undefined;
+    return operacion?.description ?? '';
+  }
+
+  /**
+   * Criterio 1. Quien lee `/api/docs` tiene que enterarse ahi mismo de que este
+   * informe **no** puede anticipar los borrados, y del motivo: varios candidatos
+   * comparten destino y cada uno mueve sus sinonimos al avanzar, asi que la
+   * colision la produce el propio lote. Un informe que calla su limite invita a
+   * firmar creyendo que no se borra nada.
+   */
+  it('el informe declara en Swagger que no puede anticipar cuantas filas de sinonimo se borraran y que solo el dryRun lo sabe', () => {
+    const descripcion = descripcionDe('informeCandidatos');
+
+    expect(descripcion).toMatch(/no puede anticipar/i);
+    expect(descripcion).toMatch(/el propio lote/i);
+    expect(descripcion).toMatch(/dryRun/);
+  });
+
+  /**
+   * Criterio 3, a la altura del CONTRATO. El cuerpo de `apply` obliga a repetir
+   * los conteos que el ensayo devolvio, y solo cuando se va a escribir de
+   * verdad: pedir el ensayo no confirma nada, y aceptar el campo ahi sugeriria
+   * que si.
+   *
+   * Se afirma sobre el esquema de zod y no sobre una clase de Swagger porque el
+   * contrato es UNO SOLO: de ese mismo esquema salen la validacion, el tipo y la
+   * documentacion.
+   */
+  it('el contrato de apply exige la confirmacion del ensayo cuando dryRun es false y la prohibe cuando es true', () => {
+    const items = [{ tariffId: '8412', targetTariffId: '8411' }];
+    const confirmed = { synonymRowsToDelete: 106, tariffsToRemove: 158 };
+
+    const sinConfirmar = aplicarLimpiezaSchema.safeParse({ items, dryRun: false });
+    const confirmando = aplicarLimpiezaSchema.safeParse({ items, dryRun: false, confirmed });
+    const ensayoConfirmado = aplicarLimpiezaSchema.safeParse({ items, dryRun: true, confirmed });
+
+    expect(sinConfirmar.success).toBe(false);
+    expect(confirmando.success).toBe(true);
+    expect(ensayoConfirmado.success).toBe(false);
   });
 });

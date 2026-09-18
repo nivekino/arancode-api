@@ -517,7 +517,14 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
       const aplicacion = await request(servidor)
         .post('/api/tariffs/synonym-candidates/apply')
         .set('Cookie', cookie)
-        .send({ items: [{ tariffId: candidatoId, targetTariffId: destinoId }], dryRun: false })
+        // `confirmed` es obligatorio con `dryRun: false` (feature #7): son los
+        // conteos que el ensayo devuelve. Aqui no hay choque de sinonimos, asi
+        // que no se borra ninguna fila de `synonyms` y se retira un arancel.
+        .send({
+          items: [{ tariffId: candidatoId, targetTariffId: destinoId }],
+          dryRun: false,
+          confirmed: { synonymRowsToDelete: 0, tariffsToRemove: 1 },
+        })
         .expect(200);
       const lote = aplicacion.body as { resource: { batchId: string } };
 
@@ -543,7 +550,14 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
       await request(servidor)
         .post('/api/tariffs/synonym-candidates/apply')
         .set('Cookie', cookie)
-        .send({ items: [{ tariffId: candidatoId, targetTariffId: destinoId }], dryRun: false })
+        // `confirmed` es obligatorio con `dryRun: false` (feature #7): son los
+        // conteos que el ensayo devuelve. Aqui no hay choque de sinonimos, asi
+        // que no se borra ninguna fila de `synonyms` y se retira un arancel.
+        .send({
+          items: [{ tariffId: candidatoId, targetTariffId: destinoId }],
+          dryRun: false,
+          confirmed: { synonymRowsToDelete: 0, tariffsToRemove: 1 },
+        })
         .expect(200);
 
       const terminos = await dataSource.query<{ description: string }[]>(
@@ -590,7 +604,13 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
       const aplicacion = await request(servidor)
         .post('/api/tariffs/synonym-candidates/apply')
         .set('Cookie', cookie)
-        .send({ items: [{ tariffId: candidatoId, targetTariffId: destinoId }], dryRun: false })
+        // El choque esta forzado: una fila de `synonyms` se borra, y eso es lo
+        // que hay que confirmar para que el servidor deje pasar el lote.
+        .send({
+          items: [{ tariffId: candidatoId, targetTariffId: destinoId }],
+          dryRun: false,
+          confirmed: { synonymRowsToDelete: 1, tariffsToRemove: 1 },
+        })
         .expect(200);
       const lote = aplicacion.body as {
         resource: { batchId: string; skippedDuplicateSynonyms: number };
@@ -619,6 +639,89 @@ describeSiHayBase('arancode API (Nivel B, PostgreSQL real)', () => {
       );
       expect(String(recreado?.tariff_id)).toBe(candidatoId);
       expect(await contar('SELECT count(*)::text AS n FROM synonyms')).toBe(sinonimosAntes);
+    });
+
+    /**
+     * B-C9, feature #7. El corazon de la feature, y solo se puede probar contra
+     * PostgreSQL de verdad: `apply` con `dryRun: false` EXIGE que quien llama
+     * confirme los conteos que vio en el ensayo, y rechaza el lote **dentro de la
+     * misma transaccion** si la realidad ya no coincide.
+     *
+     * El Nivel A fija la aritmetica con dobles; lo que no puede demostrar es que
+     * el rechazo ocurra SIN `COMMIT` contra el motor. Aqui se afirma sobre la
+     * base: tras el 409 el candidato sigue existiendo y el conteo de sinonimos no
+     * se movio.
+     *
+     * ⚠️ El ensayo contra el CATALOGO REAL —158 candidatos, 68 destinos, 106
+     * filas de sinonimo por borrar— es la ejecucion MANUAL del mismo par de
+     * llamadas y esta declarada en
+     * `progress/impl_el_informe_revela_los_sinonimos_que_se_borraran.md`.
+     */
+    it('B-C9: el servidor exige la confirmacion del ensayo contra la base real y rechaza la incorrecta sin COMMIT', async () => {
+      const { candidatoId, destinoId } = await sembrarPar();
+
+      // Se fuerza el choque, que es la unica situacion en la que hay filas de
+      // sinonimo que borrar: el destino gana un termino identico al propio del
+      // candidato.
+      await dataSource.query(
+        `INSERT INTO synonyms (tariff_id, description, is_active) VALUES ($1, $2, true)`,
+        [destinoId, TERMINO_PROPIO],
+      );
+
+      const cookie = await iniciarSesion(CORREO);
+      const items = [{ tariffId: candidatoId, targetTariffId: destinoId }];
+
+      // 1) El ensayo es la UNICA fuente del numero: simula el lote completo en
+      //    orden y revierte a proposito.
+      const ensayo = await request(servidor)
+        .post('/api/tariffs/synonym-candidates/apply')
+        .set('Cookie', cookie)
+        .send({ items, dryRun: true })
+        .expect(200);
+      const medido = (
+        ensayo.body as { resource: { skippedDuplicateSynonyms: number; applied: number } }
+      ).resource;
+
+      const arancelesAntes = await contar('SELECT count(*)::text AS n FROM tariffs');
+      const sinonimosAntes = await contar('SELECT count(*)::text AS n FROM synonyms');
+
+      // 2) Con una confirmacion que NO coincide: 409 y la base intacta.
+      await request(servidor)
+        .post('/api/tariffs/synonym-candidates/apply')
+        .set('Cookie', cookie)
+        .send({
+          items,
+          dryRun: false,
+          confirmed: { synonymRowsToDelete: 0, tariffsToRemove: medido.applied },
+        })
+        .expect(409);
+
+      expect(await contar('SELECT count(*)::text AS n FROM tariffs')).toBe(arancelesAntes);
+      expect(await contar('SELECT count(*)::text AS n FROM synonyms')).toBe(sinonimosAntes);
+
+      // 3) Con la confirmacion que el ensayo devolvio: el lote se aplica.
+      const aplicacion = await request(servidor)
+        .post('/api/tariffs/synonym-candidates/apply')
+        .set('Cookie', cookie)
+        .send({
+          items,
+          dryRun: false,
+          confirmed: {
+            synonymRowsToDelete: medido.skippedDuplicateSynonyms,
+            tariffsToRemove: medido.applied,
+          },
+        })
+        .expect(200);
+      const lote = aplicacion.body as { resource: { batchId: string } };
+
+      expect(await contar('SELECT count(*)::text AS n FROM tariffs')).toBe(arancelesAntes - 1);
+
+      // Se deshace para no dejar rastro a los casos que vienen despues.
+      await request(servidor)
+        .post('/api/tariffs/synonym-candidates/rollback')
+        .set('Cookie', cookie)
+        .send({ batchId: lote.resource.batchId })
+        .expect(200);
     });
   });
 

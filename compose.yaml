@@ -74,3 +74,40 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
     ports:
       - '${PORT:-3000}:3000'
+
+  # SMTP de PRUEBAS. Solo con `--profile mail`, nunca en el camino normal:
+  #
+  #   docker compose --profile mail up -d --wait mailpit     # bandeja: http://localhost:8025
+  #   docker compose --profile mail down -v
+  #
+  # Existe para que los casos B17 a B21 del restablecimiento de contrasena sean
+  # REPRODUCIBLES en vez de quedar para siempre en "pendiente por falta de un
+  # relevo". Mailpit acepta todo el correo que le manden y no lo entrega a
+  # nadie: nada sale de esta maquina.
+  #
+  # Para apuntarle la API:
+  #   MAIL_HOST=mailpit (o localhost desde el host), MAIL_PORT=1025,
+  #   MAIL_SECURE=false, sin MAIL_USER ni MAIL_PASSWORD.
+  #
+  # ⚠️ NO es un relevo de produccion: no cifra, no autentica y guarda los
+  # mensajes en memoria. Si aparece en un `.env` que no sea local, es un error.
+  mailpit:
+    profiles: [mail]
+    image: axllent/mailpit:latest
+    environment:
+      # Sin persistencia: la bandeja muere con el contenedor, igual que la base.
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      # Puerto del HOST, con variable propia. NO se reutiliza `MAIL_PORT`: esa es
+      # la que dice a que puerto se CONECTA la aplicacion, y si alguien la pone
+      # en 587 para un proveedor real, compose publicaria el 587 de la maquina.
+      # Son dos cosas distintas aunque casi siempre valgan lo mismo.
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 2s
+      timeout: 3s
+      retries: 30

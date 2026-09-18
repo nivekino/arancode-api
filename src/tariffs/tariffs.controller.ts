@@ -49,8 +49,20 @@ import {
   type ExportarArancelesDto,
   type ListarArancelesDto,
 } from './dto/tariff.dto';
+import {
+  aplicarLimpiezaSchema,
+  informeCandidatosSalidaSchema,
+  informeCandidatosSchema,
+  restaurarLimpiezaSchema,
+  resultadoLimpiezaSchema,
+  resultadoRestauracionSchema,
+  type AplicarLimpiezaDto,
+  type InformeCandidatosDto,
+  type RestaurarLimpiezaDto,
+} from './dto/tariff-cleanup.dto';
 import { TariffExportService } from './tariff-export.service';
 import { TAMANO_MAXIMO_ARCHIVO, TariffImportService } from './tariff-import.service';
+import { TariffSynonymCleanupService } from './tariff-synonym-cleanup.service';
 import { TariffsService } from './tariffs.service';
 
 /** Tipo MIME de un .xlsx. */
@@ -80,6 +92,7 @@ export class TariffsController {
     private readonly tariffs: TariffsService,
     private readonly importador: TariffImportService,
     private readonly exportador: TariffExportService,
+    private readonly limpieza: TariffSynonymCleanupService,
   ) {}
 
   @Get()
@@ -169,6 +182,86 @@ export class TariffsController {
     // ResponseInterceptor construya nunca llega al socket porque `@Res()` sin
     // `passthrough` marca la respuesta como ya atendida.
     await this.exportador.escribir(alcance, res);
+  }
+
+  /**
+   * Las TRES rutas de la limpieza de sinonimos van ANTES de `@Get(':id')`, por el
+   * mismo motivo que `search`, `export` e `import/synonyms`: Nest resuelve en el
+   * orden de declaracion. Con `:id` arriba, `GET /tariffs/synonym-candidates`
+   * entraria por `obtener` con id = "synonym-candidates" y devolveria 404
+   * "Arancel no encontrado", y `POST …/apply` respondería 400 de validacion.
+   *
+   * Este repositorio ya pago ese defecto una vez con
+   * `POST /tariffs/import/synonyms`. No las bajes: lo fija la prueba "las rutas
+   * de limpieza se declaran antes de la ruta por id".
+   *
+   * El informe es una LECTURA y aun asi exige administrador: enumera
+   * irregularidades del catalogo y es lo que firma quien autoriza la limpieza. Es
+   * el mismo criterio ya tomado para `GET /tariffs/export`.
+   */
+  @Get('synonym-candidates')
+  @Roles(UserRole.Admin)
+  @ApiOperation({
+    summary: 'Informe de los aranceles que en realidad son textos de sinonimo',
+    description:
+      'Lista las relaciones nivel 5 -> nivel 5 con su padre, su codigo y su descripcion, y NO ' +
+      'modifica nada: no abre transaccion ni escribe. `suggestedTargetId` es una SUGERENCIA (el ' +
+      'padre actual), no una decision: cual es el arancel real lo decide una persona. Cada ' +
+      'renglon trae su cubo (A mecanico, B arrastra estructura, C parece arancel legitimo, D ' +
+      'colision de termino) y los candidatos con DAI capturado salen marcados como fuera de ' +
+      'alcance, con su motivo.',
+  })
+  @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(informeCandidatosSalidaSchema) })
+  @ApiResponse({ status: 401, description: 'Sesion ausente o expirada' })
+  @ApiResponse({ status: 403, description: 'Requiere rol de administrador' })
+  informeCandidatos(
+    @Query(new ZodValidationPipe(informeCandidatosSchema)) consulta: InformeCandidatosDto,
+  ) {
+    return this.limpieza.informe(consulta);
+  }
+
+  @Post('synonym-candidates/apply')
+  @Roles(UserRole.Admin)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Aplica la lista APROBADA de aranceles que pasan a ser sinonimos',
+    description:
+      'Recibe la lista que una persona ya reviso y firmo: el servicio no recalcula el arancel ' +
+      'real, solo revalida dentro de la transaccion que cada renglon siga siendo un candidato ' +
+      'legitimo. Es todo o nada. Con `dryRun` (el valor por omision) ejecuta la operacion ' +
+      'completa y REVIERTE a proposito, devolviendo los conteos que habria dejado. Cada lote ' +
+      'queda respaldado en la misma transaccion y se puede deshacer por /rollback.',
+  })
+  @ApiBody({ schema: esquemaSwagger(aplicarLimpiezaSchema) })
+  @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(resultadoLimpiezaSchema) })
+  @ApiResponse({ status: 400, description: 'Lote vacio o con renglones que ya no son candidatos' })
+  @ApiResponse({ status: 403, description: 'Requiere rol de administrador' })
+  aplicarLimpieza(
+    @Body(new ZodValidationPipe(aplicarLimpiezaSchema)) dto: AplicarLimpiezaDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ) {
+    return this.limpieza.aplicar(dto, usuario.id);
+  }
+
+  @Post('synonym-candidates/rollback')
+  @Roles(UserRole.Admin)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Deshace un lote de limpieza desde su respaldo',
+    description:
+      'Reinserta cada arancel con su id ORIGINAL, devuelve sus sinonimos y sus hijos a donde ' +
+      'estaban y marca el lote como restaurado. Los terminos que se habian omitido por duplicado ' +
+      'NO se recrean: nunca dejaron de existir en el destino. Un sinonimo creado por la limpieza ' +
+      'que alguien edito despues no se borra, se reporta.',
+  })
+  @ApiBody({ schema: esquemaSwagger(restaurarLimpiezaSchema) })
+  @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(resultadoRestauracionSchema) })
+  @ApiResponse({ status: 404, description: 'Lote de limpieza no encontrado' })
+  @ApiResponse({ status: 409, description: 'El lote ya se restauro' })
+  restaurarLimpieza(
+    @Body(new ZodValidationPipe(restaurarLimpiezaSchema)) dto: RestaurarLimpiezaDto,
+  ) {
+    return this.limpieza.restaurar(dto.batchId);
   }
 
   @Get(':id')

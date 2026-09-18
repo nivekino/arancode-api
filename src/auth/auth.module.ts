@@ -1,9 +1,21 @@
 import { Global, Inject, Module, type OnModuleDestroy } from '@nestjs/common';
+import type { LoggerService } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Pool } from 'pg';
-import { AUTH_POOL, BETTER_AUTH, crearAuth, crearPoolDeAuth, type Auth } from './auth.config';
+import {
+  AUTH_POOL,
+  BETTER_AUTH,
+  crearAuth,
+  crearPoolDeAuth,
+  type Auth,
+  type DependenciasDeAuth,
+} from './auth.config';
+import { crearSendResetPassword } from './password-reset';
 import { SessionGuard } from './guards/session.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { APP_LOGGER } from '../common/logger/logger.tokens';
+import { MailModule } from '../mail/mail.module';
+import { MailService } from '../mail/mail.service';
 import type { EnvironmentVariables } from '../config/env.validation';
 
 /**
@@ -28,6 +40,45 @@ function leerConfig(config: ConfigService<EnvironmentVariables, true>): Environm
     AUTH_SECRET: config.get('AUTH_SECRET', { infer: true }),
     AUTH_BASE_URL: config.get('AUTH_BASE_URL', { infer: true }),
     CORS_ORIGINS: config.get('CORS_ORIGINS', { infer: true }),
+    MAIL_HOST: config.get('MAIL_HOST', { infer: true }),
+    MAIL_PORT: config.get('MAIL_PORT', { infer: true }),
+    MAIL_SECURE: config.get('MAIL_SECURE', { infer: true }),
+    MAIL_USER: config.get('MAIL_USER', { infer: true }),
+    MAIL_PASSWORD: config.get('MAIL_PASSWORD', { infer: true }),
+    MAIL_FROM: config.get('MAIL_FROM', { infer: true }),
+    PASSWORD_RESET_URL: config.get('PASSWORD_RESET_URL', { infer: true }),
+    PASSWORD_RESET_TOKEN_TTL_MINUTES: config.get('PASSWORD_RESET_TOKEN_TTL_MINUTES', {
+      infer: true,
+    }),
+  };
+}
+
+/**
+ * Arma las dependencias de `crearAuth`.
+ *
+ * El callback de restablecimiento se construye **solo si hay
+ * `PASSWORD_RESET_URL`**, que `env.validation.ts` exige en cuanto hay
+ * `MAIL_HOST` (regla 1). Si falta, `opcionesDeAuth` no registra
+ * `sendResetPassword` y el flujo queda apagado de forma ruidosa.
+ */
+function armarDependencias(
+  valores: EnvironmentVariables,
+  logger: LoggerService,
+  correo: MailService,
+): DependenciasDeAuth {
+  const urlDelFront = valores.PASSWORD_RESET_URL;
+
+  return {
+    logger,
+    enviarRestablecimiento:
+      urlDelFront === undefined
+        ? undefined
+        : crearSendResetPassword({
+            correo,
+            logger,
+            urlDelFront,
+            minutos: valores.PASSWORD_RESET_TOKEN_TTL_MINUTES,
+          }),
   };
 }
 
@@ -53,6 +104,9 @@ function leerConfig(config: ConfigService<EnvironmentVariables, true>): Environm
  */
 @Global()
 @Module({
+  // MailModule NO es global: se importa aqui, que es el unico modulo que lo
+  // consume. El import es la documentacion de quien depende de quien.
+  imports: [MailModule],
   providers: [
     {
       provide: AUTH_POOL,
@@ -62,9 +116,16 @@ function leerConfig(config: ConfigService<EnvironmentVariables, true>): Environm
     },
     {
       provide: BETTER_AUTH,
-      inject: [ConfigService, AUTH_POOL],
-      useFactory: (config: ConfigService<EnvironmentVariables, true>, pool: Pool): Auth =>
-        crearAuth(leerConfig(config), pool),
+      inject: [ConfigService, AUTH_POOL, APP_LOGGER, MailService],
+      useFactory: (
+        config: ConfigService<EnvironmentVariables, true>,
+        pool: Pool,
+        logger: LoggerService,
+        correo: MailService,
+      ): Auth => {
+        const valores = leerConfig(config);
+        return crearAuth(valores, pool, armarDependencias(valores, logger, correo));
+      },
     },
     SessionGuard,
     RolesGuard,

@@ -122,9 +122,16 @@ try {
     UNION ALL SELECT 'tariffs (con padre)', count(*)::int FROM tariffs WHERE parent_id IS NOT NULL
     UNION ALL SELECT 'synonyms', count(*)::int FROM synonyms
     UNION ALL SELECT 'searches', count(*)::int FROM searches
+    -- Respaldo de la limpieza de sinonimos (feature #2). El lote SIN restaurar
+    -- es el dato util: dice que hay un borrado aplicado que todavia se puede
+    -- deshacer.
+    UNION ALL SELECT 'synonym_cleanup_batches', count(*)::int FROM synonym_cleanup_batches
+    UNION ALL SELECT 'synonym_cleanup_batches (sin restaurar)', count(*)::int
+      FROM synonym_cleanup_batches WHERE restored_at IS NULL
+    UNION ALL SELECT 'synonym_cleanup_items', count(*)::int FROM synonym_cleanup_items
     ORDER BY 1
   `);
-  for (const r of rows) console.log(`  ${r.tabla.padEnd(22)} ${r.filas}`);
+  for (const r of rows) console.log(`  ${r.tabla.padEnd(40)} ${r.filas}`);
 
   // Prueba que el indice de trigramas y la normalizacion funcionan de verdad: una
   // busqueda con acento distinto al del dato debe encontrarlo. Si esto devuelve 0

@@ -1,8 +1,11 @@
-import { betterAuth } from 'better-auth';
+import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { admin } from 'better-auth/plugins';
 import * as bcrypt from 'bcrypt';
 import { Pool } from 'pg';
+import type { LoggerService } from '@nestjs/common';
 import { UserRole } from '../users/enums/user-role.enum';
+import { hayCorreoConfigurado } from '../mail/mail.config';
+import type { EnviarRestablecimiento } from './password-reset';
 import type { EnvironmentVariables } from '../config/env.validation';
 
 /**
@@ -45,18 +48,63 @@ export function normalizarPrefijoBcrypt(hash: string): string {
   return hash.startsWith('$2y$') ? `$2b$${hash.slice(4)}` : hash;
 }
 
+/** Lo que `opcionesDeAuth` necesita de la aplicacion y no de la configuracion. */
+export interface DependenciasDeAuth {
+  logger: LoggerService;
+  /**
+   * Callback de envio del enlace de restablecimiento. Opcional porque sin bloque
+   * `MAIL_*` no hay a quien pedirselo; ver el interruptor mas abajo.
+   */
+  enviarRestablecimiento?: EnviarRestablecimiento;
+}
+
 /**
- * Instancia de better-auth. Es el dueño de la autenticacion: emision y
- * validacion de la sesion, hash de contraseñas y roles. No hay ninguna otra
- * pieza que emita credenciales.
+ * Adaptador del logger de better-auth. **Criterio 3, canales 4 y 5.**
  *
- * Se construye con una funcion y no como una constante de modulo porque necesita
- * la configuracion validada: una constante se evaluaria al importar el archivo,
- * antes de que `ConfigModule` exista, y leeria `process.env` en crudo.
+ * Por omision la libreria escribe a consola con `console.error(mensaje, ...args)`
+ * — fuera de Winston, fuera de los archivos rotados, y en un contenedor eso ES
+ * un log. Peor: `runInBackgroundOrAwait` la invoca con el OBJETO DE ERROR
+ * COMPLETO como argumento extra, y los errores de nodemailer traen la direccion
+ * del destinatario en `message`, en `rejected` y en `envelope`.
+ *
+ * Este adaptador traslada **solo el mensaje** y descarta los `...args`. Mismo
+ * criterio que `WinstonLoggerService`, que nunca serializa un objeto arbitrario.
+ *
+ * Se prefiere a `logger: { disabled: true }`, que cerraria el canal de un tiro
+ * pero apagaria tambien los avisos utiles — entre ellos "Reset password isn't
+ * enabled", que es justo el apagado ruidoso que esta feature busca.
  */
-export function crearAuth(config: EnvironmentVariables, pool: Pool) {
-  return betterAuth({
-    database: pool,
+function adaptadorDeLogger(logger: LoggerService): BetterAuthOptions['logger'] {
+  return {
+    level: 'warn',
+    log: (nivel, mensaje) => {
+      if (nivel === 'error') {
+        logger.error(mensaje);
+      } else if (nivel === 'warn') {
+        logger.warn(mensaje);
+      } else if (nivel === 'debug') {
+        logger.debug?.(mensaje);
+      } else {
+        logger.log(mensaje);
+      }
+    },
+  };
+}
+
+/**
+ * Opciones de better-auth, **sin la base de datos**.
+ *
+ * Se extraen a una funcion pura por un motivo concreto y medido: construir la
+ * instancia con `betterAuth(...)` abre un pool de PostgreSQL, asi que todo lo
+ * que viviera dentro de `crearAuth` quedaba fuera del Nivel A
+ * (`docs/verifications.md` §4). Con las opciones aparte, la configuracion se
+ * verifica con pruebas unitarias: el candado de `requireEmailVerification`, la
+ * vigencia del enlace, la revocacion de sesiones, el adaptador del logger y —lo
+ * mas importante— que `password.verify` con bcrypt sigue en su sitio tras el
+ * refactor.
+ */
+export function opcionesDeAuth(config: EnvironmentVariables, deps: DependenciasDeAuth) {
+  return {
     secret: config.AUTH_SECRET,
     baseURL: config.AUTH_BASE_URL,
     // Coincide con la ruta donde main.ts monta el handler. Si los dos valores se
@@ -64,6 +112,9 @@ export function crearAuth(config: EnvironmentVariables, pool: Pool) {
     // el callback, no en la peticion que lo origino.
     basePath: '/api/auth',
     trustedOrigins: config.CORS_ORIGINS,
+
+    // Criterio 3, canales 4 y 5. Ver `adaptadorDeLogger`.
+    logger: adaptadorDeLogger(deps.logger),
 
     emailAndPassword: {
       enabled: true,
@@ -84,14 +135,56 @@ export function crearAuth(config: EnvironmentVariables, pool: Pool) {
        */
       requireEmailVerification: false,
       minPasswordLength: 8,
+
+      /**
+       * EL INTERRUPTOR del restablecimiento por correo.
+       *
+       * Se registra **solo si hay bloque `MAIL_*`**. Sin el, la opcion no se
+       * pasa y better-auth responde `400 RESET_PASSWORD_DISABLED` ("Reset
+       * password isn't enabled"): un apagado RUIDOSO.
+       *
+       * La alternativa —registrarlo siempre y que el envio falle— devolveria un
+       * `200 "revisa tu correo"` con un token ya escrito en `auth_verification`
+       * y ningun correo enviado: la feature pareceria funcionar. Entre fallar
+       * fuerte y mentir suave, falla fuerte. En produccion esto no ocurre nunca:
+       * `env.validation.ts` impide arrancar sin el bloque (regla 3).
+       */
+      sendResetPassword: hayCorreoConfigurado(config) ? deps.enviarRestablecimiento : undefined,
+
+      /**
+       * Criterio 1: vigencia LIMITADA y explicita, en segundos. Sin declararla
+       * se hereda la hora por omision de la libreria.
+       *
+       * Riesgo residual declarado: el token se guarda **en claro** en
+       * `auth_verification.identifier` (`reset-password:<token>`); lo arma la
+       * libreria y no es configurable. Quien pueda leer esa tabla puede
+       * fabricar un restablecimiento mientras el token viva — un argumento mas
+       * para que la ventana sea corta.
+       */
+      resetPasswordTokenExpiresIn: config.PASSWORD_RESET_TOKEN_TTL_MINUTES * 60,
+
+      /**
+       * Quien restablece su contraseña suele hacerlo porque teme que alguien
+       * mas entro. Dejar viva la sesion de ese alguien vuelve inutil el
+       * restablecimiento. Costo aceptado y conocido: al restablecer, la persona
+       * sale tambien de sus otros dispositivos.
+       */
+      revokeSessionsOnPasswordReset: true,
+
       password: {
-        hash: (password) => bcrypt.hash(password, BCRYPT_SALT_ROUNDS),
+        hash: (password: string) => bcrypt.hash(password, BCRYPT_SALT_ROUNDS),
         /**
          * bcrypt y no el scrypt por omision de better-auth: los hashes que ya
          * estan en la base son bcrypt. Con el scrypt por omision, los 8 usuarios
          * existentes quedan fuera del sistema.
+         *
+         * ⚠️ Y desde esta feature hay un segundo motivo: el canje de
+         * `/reset-password` llama a `ctx.context.password.hash`. Sin esta
+         * funcion, la contraseña NUEVA se guardaria con scrypt y la persona no
+         * podria entrar ni con la clave que acaba de fijar.
          */
-        verify: ({ hash, password }) => bcrypt.compare(password, normalizarPrefijoBcrypt(hash)),
+        verify: ({ hash, password }: { hash: string; password: string }) =>
+          bcrypt.compare(password, normalizarPrefijoBcrypt(hash)),
       },
     },
 
@@ -161,7 +254,23 @@ export function crearAuth(config: EnvironmentVariables, pool: Pool) {
         httpOnly: true,
       },
     },
-  });
+  } satisfies BetterAuthOptions;
+}
+
+/**
+ * Instancia de better-auth. Es el dueño de la autenticacion: emision y
+ * validacion de la sesion, hash de contraseñas y roles. No hay ninguna otra
+ * pieza que emita credenciales.
+ *
+ * Se construye con una funcion y no como una constante de modulo porque necesita
+ * la configuracion validada: una constante se evaluaria al importar el archivo,
+ * antes de que `ConfigModule` exista, y leeria `process.env` en crudo.
+ *
+ * Lo unico que aporta sobre `opcionesDeAuth` es la base de datos — y es justo lo
+ * que abre el pool, por eso lo demas vive aparte y se puede probar sin base.
+ */
+export function crearAuth(config: EnvironmentVariables, pool: Pool, deps: DependenciasDeAuth) {
+  return betterAuth({ database: pool, ...opcionesDeAuth(config, deps) });
 }
 
 /**

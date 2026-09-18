@@ -25,7 +25,13 @@ function configurarSwagger(app: INestApplication): void {
         'plugin admin) las sirve better-auth y NO aparecen en este documento: no pasan por el ' +
         'enrutador de NestJS, asi que Swagger no puede verlas. Para probar desde aqui, inicia ' +
         'sesion primero con una peticion a `/api/auth/sign-in/email` (por ejemplo con curl o ' +
-        'desde el front) y el navegador mandara la cookie en las peticiones de esta pagina.',
+        'desde el front) y el navegador mandara la cookie en las peticiones de esta pagina.\n\n' +
+        '**Restablecimiento de contrasena**, por lo mismo, tampoco aparece aqui: ' +
+        '`POST /api/auth/request-password-reset` con `{ email }` y ' +
+        '`POST /api/auth/reset-password` con `{ token, newPassword }`. Sus respuestas NO llevan ' +
+        'el envoltorio estandar de esta API, y la del primer paso es identica exista o no el ' +
+        'correo (proteccion contra enumeracion de usuarios). El contrato completo esta en el ' +
+        'README.',
     )
     .setVersion('1.0')
     .build();

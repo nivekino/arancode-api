@@ -3,8 +3,19 @@
   "description": "API de consulta y administracion del arancel aduanero: capitulos, partidas, subpartidas y aranceles con sus sinonimos. NestJS 12 + TypeORM 1.x/PostgreSQL, con better-auth y contratos declarados en zod. Las verificaciones y sus mediciones estan en docs/verifications.md.",
   "rules": {
     "una_feature_a_la_vez": "Solo una feature puede estar en un estado activo (red, green, in_review).",
-    "estados_validos": ["pending", "red", "green", "in_review", "done", "blocked"],
-    "estados_activos": ["red", "green", "in_review"],
+    "estados_validos": [
+      "pending",
+      "red",
+      "green",
+      "in_review",
+      "done",
+      "blocked"
+    ],
+    "estados_activos": [
+      "red",
+      "green",
+      "in_review"
+    ],
     "ciclo": "pending -> [planner si needs_design] -> (implementer fase RED) -> red -> PUERTA HUMANA -> (implementer fase GREEN) -> green -> [reviewer] -> in_review -> done",
     "tdd_obligatorio": "Toda feature nace con tdd: true (lo exige el CHECK 3e). La prueba se escribe ANTES del codigo y se demuestra en rojo. La evidencia RED (salida de Jest fallando) se pega en progress/impl_<name>.md y debe mencionar cada archivo de la bateria. Un test escrito despues de que el codigo ya pasa no demuestra nada.",
     "red_modo": "Como se demostro el rojo. 'nuevo' (por omision): la bateria FALLA en disco y el gate tolera fallos de typecheck, lint y jest SOLO en los archivos del tdd_contract. 'caracterizacion': el comportamiento ya existia, la bateria pasa en disco y el rojo se demostro rompiendo el codigo a proposito (mutacion) antes de restaurarlo; la Evidencia RED describe esa mutacion.",
@@ -19,12 +30,12 @@
     ],
     "baseline_advertencias": 0,
     "cobertura_minima": {
-      "lineas": 80,
-      "sentencias": 80,
-      "funciones": 71,
-      "ramas": 62
+      "lineas": 85,
+      "sentencias": 84,
+      "funciones": 78,
+      "ramas": 67
     },
-    "cobertura_nota": "Piso de cobertura de jest (porcentajes). Es un trinquete: solo sube. Medido el 2026-09-10 al cerrar la base del producto: 84.42/83.67/75/66.23 con 202 pruebas en 17 suites. Lo que queda sin cubrir y por que esta en docs/verifications.md seccion 4. En fase RED (modo nuevo) no se evalua.",
+    "cobertura_nota": "Piso de cobertura de jest (porcentajes). Es un trinquete: solo sube. Medido el 2026-09-17 al pasar a in_review el restablecimiento de contrasena (feature #5): 89.05/88.45/82.4/70.7 con 321 pruebas en 23 suites. El gate informo holgura >= 5 puntos SOLO en lineas (5.05) y funciones (6.4): esas dos suben. Sentencias (4.45) y ramas (3.7) se quedan donde estaban, y ningun piso baja nunca. Lo que queda sin cubrir y por que esta en docs/verifications.md seccion 4. En fase RED (modo nuevo) no se evalua.",
     "baseline_fuente_de_verdad": "docs/verifications.md seccion 4. NO lo cites de memoria: un baseline obsoleto detiene al leader y hace que el reviewer rechace con el repo en estado correcto."
   },
   "features": [
@@ -196,7 +207,220 @@
       "needs_design": true,
       "needs_design_motivo": "D4 - mueve filas entre dos tablas del esquema. D10 - operacion de varios pasos que debe ser atomica. D11 - el criterio para decidir cual es el arancel real de cada uno es una decision de negocio, no una regla que se pueda inferir del dato.",
       "tdd": true,
-      "status": "pending"
+      "status": "done",
+      "red_modo": "nuevo",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el informe lista cada candidato con su padre, su codigo y su descripcion",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T1. Es el criterio 1 literal: padre, codigo y descripcion en cada renglon."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el informe no escribe nada: no abre transaccion ni llama a save, update o delete",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T2. La promesa de 'sin modificar nada' es lo unico que permite correr el informe contra la base real sin respaldo previo."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el informe clasifica en el cubo C al candidato que trae DAI capturado",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T3. Con DAI capturado probablemente NO es un sinonimo: decision individual, y P6 lo deja fuera del alcance."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el informe marca la colision cuando el destino ya tiene ese mismo termino",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T4. Anticipa uq_synonyms_tariff_desc: en PostgreSQL un 23505 aborta la transaccion entera."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el informe sugiere el padre como arancel real sin decidir por el usuario",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T5. D11: cual es el arancel real es decision de negocio. El informe sugiere, no decide."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el informe exige rol de administrador",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T6. Precedente de la casa: GET /tariffs/export tambien es una lectura y lleva @Roles(Admin)."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "las rutas de limpieza se declaran antes de la ruta por id",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T7. Nest resuelve por orden de declaracion. Este repositorio ya pago este defecto una vez con POST /tariffs/import/synonyms."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B-C1: el informe contra la base real lista los 158 candidatos y reporta su clasificacion",
+          "archivo": "test/app.e2e-spec.ts",
+          "nota": "EJECUTADA el 2026-09-18 contra el PostgreSQL desechable de compose.yaml (verde) con datos sembrados por la suite. Lo que sigue PENDIENTE es la medicion contra el catalogo real: los 158, el tamano de cada cubo y la tasa de acierto solo existen ahi (bloqueado por la pregunta P9 del diseno)."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "la limpieza corre dentro de una sola transaccion",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T9. D10: la operacion es de varios pasos y debe ser atomica."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "si un renglon del lote ya no es candidato, no se aplica ninguno",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T10. Todo o nada: aplicar 'los buenos' deja a quien firmo el informe sin saber que quedo aplicado."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "cada fila aplicada queda respaldada con su arancel, sus sinonimos y sus hijos antes de borrarse",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T11. El respaldo se escribe DENTRO de la misma transaccion y ANTES de modificar nada."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "con dryRun la transaccion revierte y devuelve los conteos que habria dejado",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T12. Es el modo con el que se corre la primera vez contra la base real, siempre."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "restaurar un lote reinserta el arancel con su id original y devuelve sus hijos a su padre anterior",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T13. El id original: el bigserial solo avanza, asi que no hay colision ni hace falta setval."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "restaurar un lote ya restaurado no vuelve a tocar la base",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T14. restored_at no nulo -> 409."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un lote vacio se rechaza con 400 antes de llegar al criterio de TypeORM",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T15. Acoplamiento 13: en TypeORM 1.x un delete con criterio vacio LANZA. El 400 de negocio llega antes."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": "B-C3: aplicar y restaurar contra PostgreSQL real deja los conteos exactamente como estaban",
+          "archivo": "test/app.e2e-spec.ts",
+          "nota": "EJECUTADA el 2026-09-18. FALLO la primera vez con 23503 en fk_synonyms_tariff y destapo que repoTariff.insert({id,...}) no conserva el id sobre una columna generada: la restauracion dejaba una copia con otra identidad. Corregido con INSERT explicito; verde en 20/20. Ver docs/verifications.md seccion 5."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "los sinonimos propios del candidato se reasignan al arancel real antes de borrarlo",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T17. fk_synonyms_tariff es ON DELETE CASCADE: el borrado se los llevaria en silencio."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "la descripcion del candidato queda como sinonimo del arancel real",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T18. Es el termino que la gente busca; si no se inserta, la limpieza pierde el dato que justifica la feature. Hereda is_active (P4) y created_by es el administrador que aplica (P5)."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "un termino que ya existe en el destino se reporta como omitido por duplicado y no se pierde",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T19. El termino no se pierde -- ya vive en el destino -- pero la omision se cuenta: omitir en silencio si seria inaceptable."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "los hijos propios del candidato se recuelgan del arancel real y ninguno queda huerfano",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T20. fk_tariffs_parent es ON DELETE SET NULL: sin el UPDATE previo quedarian visibles pero desgajados del arbol."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "solo se borran los ids aprobados, con criterio explicito y no vacio",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T21. delete({ id: In(idsAprobados) }) con la lista ya comprobada no vacia."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "un arancel que no es relacion nivel 5 a nivel 5 se rechaza sin borrar nada",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T22. La revalidacion ocurre dentro de la transaccion y con bloqueo: la persona decide cual, el codigo verifica que siga siendo verdad."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "si el conteo posterior no cuadra, la transaccion no se confirma",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T23. Los invariantes del 4.7 se afirman todavia DENTRO de la transaccion: si uno falla, no hay COMMIT."
+        },
+        {
+          "criterio": 3,
+          "nivel": "B",
+          "test": "B-C4: tras aplicar contra la base real, ningun sinonimo previo del destino desaparecio",
+          "archivo": "test/app.e2e-spec.ts",
+          "nota": "EJECUTADA el 2026-09-18 contra el PostgreSQL desechable (verde). El conjunto de TERMINOS del destino, no el numero de filas."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "el borrado del arancel ocurre despues de reasignar sus sinonimos, nunca antes",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T25. invocationCallOrder: es la unica forma de probar en Nivel A que el ON DELETE CASCADE no se llevo nada."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "un sinonimo propio que choca con uno del destino se omite, se reporta y no aborta el lote",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T26. Abortar 158 renglones por una repeticion seria castigar a quien reviso el informe."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "restaurar un lote con un sinonimo borrado por colision lo recrea y los conteos vuelven a counts.before",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T27. El sinonimo que choco con uq_synonyms_tariff_desc se BORRO al aplicar: un update sobre esa fila afecta 0 filas. La restauracion la recrea desde el snapshot, con su id, su descripcion, su estado y su autor."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "si la restauracion no devuelve los conteos al estado anterior, la transaccion no se confirma",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T28. El espejo de afirmarInvariantes para la vuelta atras: los conteos se comparan contra lote.counts.before todavia DENTRO de la transaccion."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "un destino que es a su vez candidato del mismo lote se rechaza con 400",
+          "archivo": "src/tariffs/tariff-synonym-cleanup.service.spec.ts",
+          "nota": "T29. Padre e hijo pueden salir los dos en el informe: si el destino tambien se borra, el ON DELETE CASCADE se lleva los sinonimos recien movidos. Es un 400 de negocio, no un 500 por descuadre."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": "B-C5: un sinonimo borrado por chocar con el destino se recrea con su id original",
+          "archivo": "test/app.e2e-spec.ts",
+          "nota": "Agregada el 2026-09-18. Cubre el camino que B-C3 NO recorre: la recreacion tras un choque con uq_synonyms_tariff_desc, donde vivia el mismo defecto del id latente. EJECUTADA y verde."
+        }
+      ]
     },
     {
       "id": 3,
@@ -212,7 +436,8 @@
       "needs_design_motivo": "Es una captura por la interfaz existente una vez que el negocio confirme el codigo. No toca contrato ni esquema.",
       "tdd": true,
       "status": "blocked",
-      "bloqueo": "Requiere que el negocio confirme el codigo arancelario correcto. La nomenclatura sugiere 7307.22.00.000 por los hermanos y la descripcion, pero no se captura un dato de negocio por deduccion."
+      "bloqueo": "El codigo quedo IDENTIFICADO el 2026-09-17 contra la nomenclatura del Sistema Armonizado: 7307.22.00.000. La subpartida 7307.22 se titula literalmente 'Codos, curvas y manguitos, roscados', que es palabra por palabra la descripcion de la fila, y sus hermanos 7307.21 (Bridas) y 7307.23 (Accesorios para soldar a tope) confirman el bloque. No es una deduccion: es un estandar publicado, con sus fuentes citadas. El bloqueo vigente es de ENTORNO, no de decision: esta feature no es trabajo de codigo sino una captura de dato, y en esta maquina no hay .env, no existe sql/salida/003-datos.sql y no hay base de arancode, asi que la fila 8685 no se puede leer ni modificar. El procedimiento transaccional y reversible esta listo en sql/003-corregir-arancel-8685.sql y documentado en progress/impl_corregir_arancel_sin_codigo.md. Falta: que Kevin ratifique el codigo y lo ejecute contra la base real con respaldo pg_dump verificado previo.",
+      "asignado_a": "kevinmm@kata-software.com"
     },
     {
       "id": 4,
@@ -228,7 +453,87 @@
       "needs_design": true,
       "needs_design_motivo": "D2 - contrato publico nuevo. D3 - toca autenticacion y autorizacion. D6 - maneja correos y credenciales de personas.",
       "tdd": true,
-      "status": "pending"
+      "status": "done",
+      "red_modo": "nuevo",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "crea al usuario con better-auth y no escribiendo la tabla",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Un usuario escrito con el repositorio queda sin fila en auth_account: se crea sin error y no puede iniciar sesion nunca."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "reenvia las cabeceras de la peticion para que better-auth vea la sesion",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Sin las cabeceras better-auth responde 401 y el error se lee como un problema de sesion de quien da de alta."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "guarda el username despues del alta, porque better-auth no lo acepta",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "username es input:false en auth.config.ts. Escribirlo aparte es seguro: es presentacion, no credencial."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B8 - el usuario creado inicia sesion contra PostgreSQL real",
+          "archivo": "progress/impl_alta_de_usuarios_desde_la_aplicacion.md",
+          "nota": "Lo que los mocks no pueden probar: que auth_account quedo con la credencial en el formato correcto."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "veta con better-auth, que es quien lo hace cumplir al iniciar sesion",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Escribir la columna banned a mano marca la fila pero no la hace cumplir en ningun punto de entrada."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "reactivar quita el veto por la misma via",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "La contraparte del veto, por la misma via que lo puso."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "el endpoint %s exige rol de administrador",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Un endpoint de escritura al que se le olvide @Roles(Admin) compila, pasa los tests de delegacion y queda abierto."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "declara SessionGuard antes de RolesGuard",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Con el orden invertido RolesGuard corre sin usuario en el request y no hay rol que comprobar."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "cambia el rol con better-auth y rechaza uno que la base no acepta",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "El CHECK ck_auth_user_role solo acepta admin o client; otro valor vuelve como 23514, que se lee como error del motor."
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "cada endpoint de administracion declara su operacion en Swagger",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "Es el criterio entero: las rutas del plugin admin no pasan por el enrutador de NestJS y por eso no salen en /api/docs."
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "devuelve solo los campos del esquema, sin credencial",
+          "archivo": "src/users/users.admin.spec.ts",
+          "nota": "El esquema enumera lo que SALE. Copiar el objeto de la libreria haria salir cualquier columna que agregue una version futura."
+        }
+      ]
     },
     {
       "id": 5,
@@ -243,7 +548,304 @@
       "needs_design": true,
       "needs_design_motivo": "D3 - toca autenticacion. D6 - manda datos de contacto a un servicio externo. D8 - agrega configuracion y secretos (credenciales del servicio de correo). D9 - agrega una dependencia.",
       "tdd": true,
-      "status": "pending"
+      "red_modo": "nuevo",
+      "status": "done",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "la vigencia del enlace sale de la configuracion y se declara en segundos",
+          "archivo": "src/auth/auth.config.spec.ts",
+          "nota": "T21. Criterio 1 literal: el enlace tiene vigencia LIMITADA y EXPLICITA. PASSWORD_RESET_TOKEN_TTL_MINUTES x 60; sin declararla se hereda la hora por omision de better-auth."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "sin MAIL_HOST no hay correo configurado",
+          "archivo": "src/mail/mail.config.spec.ts",
+          "nota": "T1. MAIL_HOST es el interruptor: sin el, auth.config.ts no registra sendResetPassword y better-auth responde 400 'Reset password isn't enabled'. Apagado ruidoso."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "con el bloque de correo completo hay correo configurado",
+          "archivo": "src/mail/mail.config.spec.ts",
+          "nota": "T2. La contraparte: con el bloque completo el flujo se enciende."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "no manda credenciales al transporte cuando el relevo no pide autenticacion",
+          "archivo": "src/mail/mail.config.spec.ts",
+          "nota": "T4. auth: { user: undefined, pass: undefined } hace que nodemailer intente autenticar con vacios contra un relevo que no lo pide."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "traslada MAIL_SECURE al transporte, que es lo que decide si el trafico va cifrado",
+          "archivo": "src/mail/mail.config.spec.ts",
+          "nota": "T5. 465 = TLS desde el primer byte; 587 = STARTTLS. Fijarlo en el codigo obligaria a recompilar al cambiar de relevo."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "envia el mensaje al destinatario con el remitente de MAIL_FROM",
+          "archivo": "src/mail/mail.service.spec.ts",
+          "nota": "T6. MailService es el UNICO lugar que habla con nodemailer."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el enlace apunta al front y no a la API",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T10. El destino lo decide el servidor (PASSWORD_RESET_URL), no el redirectTo que manda el cliente en una peticion publica y sin sesion."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el enlace lleva el token en el parametro token",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T11. Se arma con URL + searchParams.set: un token con caracteres especiales queda codificado en vez de romper el enlace."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "ignora la url que arma better-auth, que pasa por la API",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T13. La url de la libreria rebota por la API con un 302: un salto mas en el que el token viaja dentro de una URL."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el mensaje dice cuantos minutos dura el enlace, tomados de la configuracion",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T18. Si el texto y la configuracion se separan, el correo promete una vigencia que el token no tiene."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "registra sendResetPassword solo cuando hay correo configurado",
+          "archivo": "src/auth/auth.config.spec.ts",
+          "nota": "T19."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "sin correo configurado no registra sendResetPassword, para que el flujo quede apagado y no falle en silencio",
+          "archivo": "src/auth/auth.config.spec.ts",
+          "nota": "T20. Entre fallar fuerte y mentir suave (200 'revisa tu correo' con un token creado y ningun correo enviado), falla fuerte."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "mantiene requireEmailVerification en false: esta feature no la cambia",
+          "archivo": "src/auth/auth.config.spec.ts",
+          "nota": "T22. CANDADO. emailVerified es DEFAULT false: encenderlo dejaria a los 8 usuarios existentes fuera del sistema con un 403."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "sigue verificando con bcrypt un hash con prefijo 2y despues de extraer las opciones",
+          "archivo": "src/auth/auth.config.spec.ts",
+          "nota": "T24. Acoplamiento #3: el refactor mueve password.hash/verify de sitio. Si se pierden, el sintoma es 'contrasena incorrecta', no un error."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "en produccion exige el bloque completo de correo",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "T26. Un despliegue de produccion sin correo es un producto sin forma de recuperar una contrasena, y se descubre el dia que alguien la olvida."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "no acepta MAIL_USER sin MAIL_PASSWORD, y MAIL_PASSWORD no tiene valor por omision",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "T27. Ningun secreto con valor por omision: uno con valor por omision es un despliegue que arranca 'bien' con una credencial del repositorio."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "rechaza PASSWORD_RESET_URL sin esquema http o https",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "T28. Mismo endurecimiento que CORS_ORIGINS: z.url() a secas acepta 'localhost:5173'."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "fuera de produccion arranca sin el bloque de correo",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "T30. Nace en verde: guarda de regresion de que las reglas cruzadas nuevas no rompen el arranque sin .env de esta maquina."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "con MAIL_HOST pero sin el resto del bloque no arranca: media configuracion falla al enviar",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "A1 (anadida). Regla 1 del 2.4 del diseno: media configuracion es la peor de las tres, porque arranca y falla al ENVIAR."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "exige que el origen de PASSWORD_RESET_URL este en CORS_ORIGINS",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "A2 (anadida). Decision P2 de Kevin: el candado contra mandar a ocho personas un enlace hacia un host equivocado."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "acepta el bloque de correo completo y aplica 30 minutos de vigencia por omision",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "A3 (anadida). Contraparte positiva: sin ella, unas reglas cruzadas demasiado estrictas dejarian pasar toda la bateria de arriba, que solo afirma que algo FALLA."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B17 - el flujo completo contra PostgreSQL y SMTP reales entrega un enlace al front con su token y una fila reset-password:* con expiresAt = ahora + TTL",
+          "archivo": "progress/impl_restablecimiento_de_contrasena.md",
+          "nota": "PENDIENTE de ejecutar, asignado a Kevin (kevinmm@kata-software.com). En esta maquina no hay .env, ni base, ni SMTP."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B19 - con expiresAt en el pasado, el canje responde 400 INVALID_TOKEN",
+          "archivo": "progress/impl_restablecimiento_de_contrasena.md",
+          "nota": "La otra mitad del criterio 1: la vigencia la hace cumplir better-auth, y eso solo se ve contra la base. PENDIENTE, asignado a Kevin."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B23 - sin bloque MAIL_*, POST /api/auth/request-password-reset responde 400 y no crea fila en auth_verification",
+          "archivo": "progress/impl_restablecimiento_de_contrasena.md",
+          "nota": "El apagado ruidoso, comprobado de verdad. PENDIENTE, asignado a Kevin."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "el enlace no lleva el correo ni el id del usuario: solo el token",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T12. Lo unico que identifica el restablecimiento es el token, que es de un solo uso. Un ?email= viajaria en la cabecera Referer hacia terceros."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "revoca las sesiones abiertas al restablecer la contraseña",
+          "archivo": "src/auth/auth.config.spec.ts",
+          "nota": "T23. Decision P5. Quien restablece suele hacerlo porque teme que alguien mas entro: dejar viva esa sesion vuelve inutil el restablecimiento."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": "B18 - canjear el token dos veces: el segundo intento responde 400 INVALID_TOKEN y la fila de auth_verification ya no existe",
+          "archivo": "progress/impl_restablecimiento_de_contrasena.md",
+          "nota": "LA prueba del criterio 2. El un-solo-uso lo hace cumplir consumeVerificationValue, que LEE Y BORRA: un mock que devuelve null la segunda vez prueba el mock. PENDIENTE, asignado a Kevin."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": "B20 - tras canjear, la persona entra con la contrasena nueva y el password de auth_account empieza con $2b$",
+          "archivo": "progress/impl_restablecimiento_de_contrasena.md",
+          "nota": "El canje llama ctx.context.password.hash: sin nuestra funcion, la contrasena nueva se guardaria con scrypt y la persona no podria entrar ni con la clave que acaba de fijar. PENDIENTE, asignado a Kevin."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "el transporte declara logger y debug en false para no volcar la conversacion SMTP",
+          "archivo": "src/mail/mail.config.spec.ts",
+          "nota": "T3. Canal 2. Con debug: true nodemailer vuelca la conversacion SMTP completa: RCPT TO:<correo> y el AUTH en base64."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "no registra en el log el destinatario del mensaje",
+          "archivo": "src/mail/mail.service.spec.ts",
+          "nota": "T7. Canal 3. Acoplamiento #19: Winston escribe a archivo rotado, 14 dias en arancode-*.log y 30 en error-*.log."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "convierte un fallo de SMTP en un error que no cita el correo del destinatario",
+          "archivo": "src/mail/mail.service.spec.ts",
+          "nota": "T8. Canal 3. Los errores de nodemailer traen la direccion en message, en rejected y en envelope a la vez."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "conserva el codigo de SMTP en el error para poder diagnosticar sin el correo",
+          "archivo": "src/mail/mail.service.spec.ts",
+          "nota": "T9. Sanear no es cegar: sin el code no se distingue EAUTH de EENVELOPE y la unica salida seria volver a encender debug."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "no escribe el token ni el enlace en el log al enviar",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T14. Canal 1. Se recorren TODAS las llamadas al logger, no solo la primera."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "no escribe el correo del destinatario en el log al enviar",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T15. Canal 1. El evento se registra sin ningun identificador: ni correo, ni user.id, ni token, ni enlace."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "cuando el envio falla, lo que se registra no contiene el token ni el correo",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T16. Canal 1 en el camino de error, que es donde la tentacion de 'loguear todo por si acaso' es mayor."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "cuando el envio falla, el error que propaga a better-auth no contiene el token ni el correo",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "T17. Canal 4, el mas traicionero: runInBackgroundOrAwait hace logger.error('Failed to run background task:', e) con el objeto de error COMPLETO."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "el logger que recibe better-auth no traslada al log los argumentos extra",
+          "archivo": "src/auth/auth.config.spec.ts",
+          "nota": "T25. Canales 4 y 5. El adaptador pasa SOLO el mensaje y descarta los ...args. Se prefiere a logger: { disabled: true }, que apagaria tambien el aviso 'Reset password isn't enabled'."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "ningun controlador de NestJS declara una ruta de restablecimiento de contrasena",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "A4 (anadida). Canal 6: el HttpExceptionFilter registra metodo + URL. Este candado impide que manana alguien 'uniforme' el flujo con la fachada que el 7.1 del diseno descarta."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "el correo no carga recursos remotos: un rastreador mandaria el enlace a un tercero",
+          "archivo": "src/auth/password-reset.spec.ts",
+          "nota": "A5 (anadida). Canal 7, la mitad que si es nuestra: un pixel de seguimiento manda la URL con el token dentro al servidor de un tercero."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "el mensaje de validacion nombra MAIL_PASSWORD sin incluir su valor",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "T29. Canal 8. El mensaje de arranque va a la consola y, en un contenedor, a su log."
+        },
+        {
+          "criterio": 3,
+          "nivel": "B",
+          "test": "B21 - correr el flujo completo y buscar el token y el correo en logs/error-*.log, logs/arancode-*.log y en la salida de consola del proceso: cero coincidencias",
+          "archivo": "progress/impl_restablecimiento_de_contrasena.md",
+          "nota": "El criterio 3 de verdad: los ocho canales a la vez, incluido el canal 4 que solo se ve en stdout. Manual, contra el PostgreSQL desechable de compose.yaml y Mailpit. NUNCA contra la base con datos reales. PENDIENTE, asignado a Kevin."
+        },
+        {
+          "criterio": 3,
+          "nivel": "B",
+          "test": "B22 - que los 8 usuarios existentes tienen un correo al que se puede escribir, y que valor tiene su emailVerified",
+          "archivo": "progress/impl_restablecimiento_de_contrasena.md",
+          "nota": "Pregunta P7, sin respuesta posible aqui: no hay base ni sql/salida/003-datos.sql. Consulta manual de SOLO LECTURA, sin volcar los correos a ningun archivo del repo. PENDIENTE, asignado a Kevin."
+        }
+      ]
     },
     {
       "id": 6,
@@ -258,7 +860,255 @@
       "needs_design": true,
       "needs_design_motivo": "D2 - contrato publico nuevo (respuesta binaria, no JSON: el ResponseInterceptor global envolveria el archivo). D10 - consulta de varios pasos sobre toda la tabla.",
       "tdd": true,
-      "status": "pending"
+      "status": "done",
+      "red_modo": "nuevo",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "exporta el arbol completo cuando la consulta no indica rama",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T1. Sin rootId el alcance no lleva prefijo y el libro trae todas las filas del fixture."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "exporta solo la rama pedida, comparando sobre los digitos del codigo",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T2. Sobre el texto con puntos, el prefijo de 34.01 no casa con 3401.10.00 - su propio descendiente - y la rama sale incompleta sin error."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "responde 404 si la rama pedida no existe, antes de escribir un solo byte",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T3. Es la frontera de la fase 1: todo lo que puede fallar se valida antes del primer byte, mientras el HttpExceptionFilter todavia puede responder."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el libro trae la hoja Aranceles y la hoja Sinonimos, en ese orden",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T4. Decision 4 de Kevin: un solo libro con dos hojas. Los nombres pasan a ser contrato porque el importador los busca."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "la hoja Sinonimos trae el codigo del arancel dueño de cada sinonimo",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T5. Sin el codigo del dueño la hoja es una lista de terminos sueltos y el importador los rechaza todos."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "escribe en la respuesta y no devuelve cuerpo, para que el ResponseInterceptor no lo envuelva",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T15. Con @Res() sin passthrough, NestJS marca la respuesta como atendida y el envoltorio nunca llega al socket. El handler devuelve undefined."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "declara el Content-Type de xlsx y un Content-Disposition de descarga sin acentos",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T16. Un acento obliga al filename* de RFC 5987 y cada cliente lo trata distinto."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "el endpoint de exportacion exige rol de administrador",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T20. Decision 1 de Kevin. Exportar es una lectura, asi que la regla de escritura no lo decide: es decision de negocio."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "la ruta export se declara antes de la ruta por id",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T21. Nest resuelve por orden de declaracion: con :id arriba, GET /tariffs/export entraria por ahi con id = \"export\" y devolveria 404."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "las rutas de importacion se declaran antes de la ruta por id",
+          "archivo": "src/tariffs/tariffs.controller.spec.ts",
+          "nota": "T30. Defecto PREEXISTENTE en produccion que destapo B11: con @Post(':id/synonyms') declarado arriba, POST /api/tariffs/import/synonyms entraba por agregarSinonimo con id = \"import\" y su ZodValidationPipe devolvia 400 \"Validacion fallida\". El endpoint nunca fue alcanzable, asi que el criterio 2 era inalcanzable. Rojo demostrado el 2026-09-11 (red_modo nuevo: el orden de hoy es el equivocado)."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B12 - los dos primeros bytes del cuerpo son PK en la cadena real de Express",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "El interceptor y el filtro globales solo estan puestos en la aplicacion completa; un spec unitario no los ve."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B13 - un usuario de rol client recibe 403 en la cadena real de guards",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "T20 solo prueba que el decorador esta puesto. La cadena SessionGuard -> RolesGuard es Nivel B."
+        },
+        {
+          "criterio": 1,
+          "nivel": "B",
+          "test": "B15 - el .xlsx abre en Excel y en LibreOffice sin aviso de archivo dañado",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "Ningun test automatizado lo dice. Manual, una vez."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "la hoja Aranceles lleva los encabezados code, description y dai que el importador reconoce",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T6. mapearColumnas casa por igualdad exacta del encabezado normalizado."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "ninguna columna se llama arancel ni partida, que son alias del codigo",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T7. arancel y partida son alias de code, y nombre/termino lo son de description. Se afirma contra la fila de encabezado real, no contra una constante del codigo de produccion."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un DAI ausente sale como celda vacia y no como cero",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T8. \"Sin DAI\" y \"DAI de 0%\" son cosas distintas en el negocio; escribir 0 convierte todo el catalogo sin arancel en catalogo con arancel cero al reimportarlo."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "no exporta id, parentId ni created_by",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T9. id y parentId son bigint de esta base; created_by es el id de una persona en un archivo que sale del edificio."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "el archivo generado se relee con la misma API que usa el importador",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T10. Se genera un .xlsx de verdad y se relee con libro.xlsx.load: no se comparan cadenas de XML."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "no fija Content-Length, para que un corte a media escritura se vea truncado",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T17. Con la longitud declarada, el cliente puede guardar un zip truncado que dice HTTP 200."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un fallo a media escritura aborta la respuesta en vez de cerrar un archivo incompleto",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T18. Un archivo roto tiene que verse roto: un zip truncado lo abre Excel con menos filas y el catalogo queda a medias sin que nada falle."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un fallo a media escritura se registra sin volcar filas al log",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T19. Acoplamiento #19: Winston escribe a archivo rotado, lo logueado queda en disco."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "importa todos los sinonimos de un mismo arancel, no solo el primero",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T22. Correccion (a) de la seccion 4.5, autorizada por Kevin. Es un defecto EN PRODUCCION hoy: /import/synonyms conserva solo el primer sinonimo de cada arancel. Sin esto el criterio 2 es inalcanzable con cualquier diseño."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "rechaza el mismo sinonimo repetido en el archivo, que es la restriccion real de la base",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T23. La restriccion real de un sinonimo es UNIQUE (tariff_id, description), no el codigo a secas."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "sigue rechazando el codigo repetido cuando lo que se importan son aranceles",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T24. Contraparte: aflojar los dos modos a la vez dejaria que la segunda fila pisara a la primera sin decirlo. Nace en verde: es guarda de regresion."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "la importacion de aranceles lee la hoja Aranceles del archivo exportado",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T25. Nace en verde (en el libro exportado worksheets[0] ya es Aranceles): guarda de regresion de la correccion (b)."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "la importacion de sinonimos lee la hoja Sinonimos y no la de aranceles",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T26. Correccion (b) de la seccion 4.5. Sin ella, subir el libro exportado a /import/synonyms daria de alta las descripciones de los 11,306 aranceles como sinonimos."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "un archivo de una sola hoja se sigue leyendo igual que hasta hoy",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T27. Compatibilidad hacia atras: si no aparece la hoja por nombre se cae a worksheets[0]. Nace en verde."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "reimportar el archivo exportado actualiza y no crea ningun arancel",
+          "archivo": "src/tariffs/tariff-import.service.spec.ts",
+          "nota": "T28. El criterio 2 visto desde el importador, con mocks. La ida y vuelta real es B11. Nace en verde."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "con las cabeceras ya enviadas registra y destruye la respuesta en vez de intentar escribir JSON",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts",
+          "nota": "T29. Decision 3 de Kevin (es D5). Hoy response.status().json() con headersSent revienta dentro del propio filtro y el cliente se queda con un zip truncado que dice 200."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": "B11 - ida y vuelta completa contra PostgreSQL real",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "Exportar lo sembrado, volver a subirlo a /api/tariffs/import y a /api/tariffs/import/synonyms y verificar que count(tariffs) y count(synonyms) no cambian y que arancelesCreados y sinonimosCreados son 0. Es el criterio 2 entero."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "pide los aranceles por paginas con keyset sobre el codigo, no con offset",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T11. Con OFFSET, PostgreSQL vuelve a recorrer y descartar las filas anteriores en cada pagina y el costo crece con el cuadrado del catalogo."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "escribe y descarta cada pagina: nunca acumula mas de una en memoria",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T12. Al pedir la pagina siguiente se MARCAN las filas de la anterior: si el servicio las hubiera guardado para escribirlas al final, el archivo saldria con el texto de la marca."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "trae los sinonimos de cada pagina en UNA consulta, no una por arancel",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T13. Espejo de TariffsService.conSinonimos: la variante N+1 son 11,306 consultas."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "cierra la hoja Aranceles antes de abrir la de Sinonimos",
+          "archivo": "src/tariffs/tariff-export.spec.ts",
+          "nota": "T14. Intercalar las dos hojas parece funcionar porque cada WorksheetWriter acumula su entrada del zip: vuelve a meter todo en memoria."
+        },
+        {
+          "criterio": 3,
+          "nivel": "B",
+          "test": "B14 - memoria acotada con los 11,306 aranceles reales",
+          "archivo": "progress/impl_exportacion_a_excel.md",
+          "nota": "Exportar con --max-old-space-size acotado y medir, contra el PostgreSQL desechable de compose.yaml. Los mocks no tienen 11,306 filas."
+        }
+      ]
     }
   ]
 }

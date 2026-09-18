@@ -10,12 +10,21 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiProduces,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -29,6 +38,7 @@ import {
   buscarArancelesSchema,
   crearArancelSchema,
   crearSinonimoSchema,
+  exportarArancelesSchema,
   listaArancelesSchema,
   listarArancelesSchema,
   respuestaBusquedaSchema,
@@ -36,10 +46,27 @@ import {
   type BuscarArancelesDto,
   type CrearArancelDto,
   type CrearSinonimoDto,
+  type ExportarArancelesDto,
   type ListarArancelesDto,
 } from './dto/tariff.dto';
+import {
+  aplicarLimpiezaSchema,
+  informeCandidatosSalidaSchema,
+  informeCandidatosSchema,
+  restaurarLimpiezaSchema,
+  resultadoLimpiezaSchema,
+  resultadoRestauracionSchema,
+  type AplicarLimpiezaDto,
+  type InformeCandidatosDto,
+  type RestaurarLimpiezaDto,
+} from './dto/tariff-cleanup.dto';
+import { TariffExportService } from './tariff-export.service';
 import { TAMANO_MAXIMO_ARCHIVO, TariffImportService } from './tariff-import.service';
+import { TariffSynonymCleanupService } from './tariff-synonym-cleanup.service';
 import { TariffsService } from './tariffs.service';
+
+/** Tipo MIME de un .xlsx. */
+const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /**
  * Aranceles y sinonimos.
@@ -64,6 +91,8 @@ export class TariffsController {
   constructor(
     private readonly tariffs: TariffsService,
     private readonly importador: TariffImportService,
+    private readonly exportador: TariffExportService,
+    private readonly limpieza: TariffSynonymCleanupService,
   ) {}
 
   @Get()
@@ -98,6 +127,141 @@ export class TariffsController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ) {
     return this.tariffs.buscar(consulta, usuario.id);
+  }
+
+  /**
+   * Tambien va ANTES de `:id`, por el mismo motivo que `search`: con `@Get(':id')`
+   * arriba, `GET /tariffs/export` entraria por ahi con id = "export".
+   *
+   * Exportar es una LECTURA, asi que la regla "todo endpoint de escritura exige
+   * administrador" no decide este caso: es una decision de negocio tomada
+   * (diseño §2.3). El archivo es el catalogo entero en un objeto portable y
+   * subirlo ya es exclusivo de administradores.
+   *
+   * `@Res()` **sin `passthrough`** es lo que mantiene binaria la respuesta: con
+   * el decorador puesto NestJS marca la respuesta como ya atendida y el
+   * `ResponseInterceptor` global —que envuelve TODA respuesta exitosa en
+   * `{ statusCode, message, resource, isError }`— nunca llega al socket. Si
+   * alguien le agrega `passthrough: true`, el .xlsx sale dentro de `resource`
+   * como JSON. Por eso el handler no devuelve cuerpo y hay una prueba que lo
+   * fija.
+   */
+  @Get('export')
+  @Roles(UserRole.Admin)
+  @ApiOperation({
+    summary: 'Exporta el arbol y los sinonimos a un archivo de Excel',
+    description:
+      'Devuelve un .xlsx con la hoja Aranceles y la hoja Sinonimos, listo para corregir y volver ' +
+      'a subir por /tariffs/import. Sin rootId exporta el arbol completo; con rootId, esa rama. ' +
+      'Las columnas level, parentCode, externalReference e isActive son INFORMATIVAS: el ' +
+      'importador deduce el nivel del codigo, recalcula el padre y no lee las otras dos, asi que ' +
+      'editarlas en Excel no tiene efecto al reimportar.',
+  })
+  @ApiProduces(MIME_XLSX)
+  @ApiResponse({ status: 200, schema: { type: 'string', format: 'binary' } })
+  @ApiResponse({ status: 403, description: 'Requiere rol de administrador' })
+  @ApiResponse({ status: 404, description: 'La rama indicada no existe' })
+  async exportar(
+    @Query(new ZodValidationPipe(exportarArancelesSchema)) consulta: ExportarArancelesDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    // Fase 1: lo que pueda fallar, falla aqui — antes del primer byte, mientras
+    // el HttpExceptionFilter todavia puede responder un JSON de error.
+    const alcance = await this.exportador.prepararAlcance(consulta);
+
+    res.setHeader('Content-Type', MIME_XLSX);
+    // Nombre de archivo solo ASCII: un acento obligaria al filename*=UTF-8'' de
+    // RFC 5987, que cada cliente trata distinto.
+    res.setHeader('Content-Disposition', `attachment; filename="${alcance.nombreArchivo}"`);
+    // Sin Content-Length a proposito: la respuesta queda en *chunked* y un corte
+    // a media escritura llega al cliente como transferencia INCOMPLETA, no como
+    // un archivo truncado que dice 200.
+    res.setHeader('Cache-Control', 'no-store');
+
+    // El handler NO devuelve cuerpo: `Promise<void>`. Lo que el
+    // ResponseInterceptor construya nunca llega al socket porque `@Res()` sin
+    // `passthrough` marca la respuesta como ya atendida.
+    await this.exportador.escribir(alcance, res);
+  }
+
+  /**
+   * Las TRES rutas de la limpieza de sinonimos van ANTES de `@Get(':id')`, por el
+   * mismo motivo que `search`, `export` e `import/synonyms`: Nest resuelve en el
+   * orden de declaracion. Con `:id` arriba, `GET /tariffs/synonym-candidates`
+   * entraria por `obtener` con id = "synonym-candidates" y devolveria 404
+   * "Arancel no encontrado", y `POST …/apply` respondería 400 de validacion.
+   *
+   * Este repositorio ya pago ese defecto una vez con
+   * `POST /tariffs/import/synonyms`. No las bajes: lo fija la prueba "las rutas
+   * de limpieza se declaran antes de la ruta por id".
+   *
+   * El informe es una LECTURA y aun asi exige administrador: enumera
+   * irregularidades del catalogo y es lo que firma quien autoriza la limpieza. Es
+   * el mismo criterio ya tomado para `GET /tariffs/export`.
+   */
+  @Get('synonym-candidates')
+  @Roles(UserRole.Admin)
+  @ApiOperation({
+    summary: 'Informe de los aranceles que en realidad son textos de sinonimo',
+    description:
+      'Lista las relaciones nivel 5 -> nivel 5 con su padre, su codigo y su descripcion, y NO ' +
+      'modifica nada: no abre transaccion ni escribe. `suggestedTargetId` es una SUGERENCIA (el ' +
+      'padre actual), no una decision: cual es el arancel real lo decide una persona. Cada ' +
+      'renglon trae su cubo (A mecanico, B arrastra estructura, C parece arancel legitimo, D ' +
+      'colision de termino) y los candidatos con DAI capturado salen marcados como fuera de ' +
+      'alcance, con su motivo.',
+  })
+  @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(informeCandidatosSalidaSchema) })
+  @ApiResponse({ status: 401, description: 'Sesion ausente o expirada' })
+  @ApiResponse({ status: 403, description: 'Requiere rol de administrador' })
+  informeCandidatos(
+    @Query(new ZodValidationPipe(informeCandidatosSchema)) consulta: InformeCandidatosDto,
+  ) {
+    return this.limpieza.informe(consulta);
+  }
+
+  @Post('synonym-candidates/apply')
+  @Roles(UserRole.Admin)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Aplica la lista APROBADA de aranceles que pasan a ser sinonimos',
+    description:
+      'Recibe la lista que una persona ya reviso y firmo: el servicio no recalcula el arancel ' +
+      'real, solo revalida dentro de la transaccion que cada renglon siga siendo un candidato ' +
+      'legitimo. Es todo o nada. Con `dryRun` (el valor por omision) ejecuta la operacion ' +
+      'completa y REVIERTE a proposito, devolviendo los conteos que habria dejado. Cada lote ' +
+      'queda respaldado en la misma transaccion y se puede deshacer por /rollback.',
+  })
+  @ApiBody({ schema: esquemaSwagger(aplicarLimpiezaSchema) })
+  @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(resultadoLimpiezaSchema) })
+  @ApiResponse({ status: 400, description: 'Lote vacio o con renglones que ya no son candidatos' })
+  @ApiResponse({ status: 403, description: 'Requiere rol de administrador' })
+  aplicarLimpieza(
+    @Body(new ZodValidationPipe(aplicarLimpiezaSchema)) dto: AplicarLimpiezaDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ) {
+    return this.limpieza.aplicar(dto, usuario.id);
+  }
+
+  @Post('synonym-candidates/rollback')
+  @Roles(UserRole.Admin)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Deshace un lote de limpieza desde su respaldo',
+    description:
+      'Reinserta cada arancel con su id ORIGINAL, devuelve sus sinonimos y sus hijos a donde ' +
+      'estaban y marca el lote como restaurado. Los terminos que se habian omitido por duplicado ' +
+      'NO se recrean: nunca dejaron de existir en el destino. Un sinonimo creado por la limpieza ' +
+      'que alguien edito despues no se borra, se reporta.',
+  })
+  @ApiBody({ schema: esquemaSwagger(restaurarLimpiezaSchema) })
+  @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(resultadoRestauracionSchema) })
+  @ApiResponse({ status: 404, description: 'Lote de limpieza no encontrado' })
+  @ApiResponse({ status: 409, description: 'El lote ya se restauro' })
+  restaurarLimpieza(
+    @Body(new ZodValidationPipe(restaurarLimpiezaSchema)) dto: RestaurarLimpiezaDto,
+  ) {
+    return this.limpieza.restaurar(dto.batchId);
   }
 
   @Get(':id')
@@ -176,31 +340,21 @@ export class TariffsController {
     return this.tariffs.eliminar(id);
   }
 
-  @Post(':id/synonyms')
-  @Roles(UserRole.Admin)
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Agrega un sinonimo a un arancel' })
-  @ApiBody({ schema: esquemaSwagger(crearSinonimoSchema) })
-  @ApiResponse({ status: 201, description: 'Sinonimo creado' })
-  @ApiResponse({ status: 404, description: 'Arancel no encontrado' })
-  @ApiResponse({ status: 409, description: 'El arancel ya tiene ese sinonimo' })
-  agregarSinonimo(
-    @Param('id') id: string,
-    @Body(new ZodValidationPipe(crearSinonimoSchema)) dto: CrearSinonimoDto,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ) {
-    return this.tariffs.agregarSinonimo(id, dto, usuario.id);
-  }
-
-  @Delete(':id/synonyms/:synonymId')
-  @Roles(UserRole.Admin)
-  @ApiOperation({ summary: 'Borra un sinonimo de un arancel' })
-  @ApiResponse({ status: 200, description: 'Sinonimo borrado' })
-  @ApiResponse({ status: 404, description: 'Sinonimo no encontrado en ese arancel' })
-  eliminarSinonimo(@Param('id') id: string, @Param('synonymId') synonymId: string) {
-    return this.tariffs.eliminarSinonimo(id, synonymId);
-  }
-
+  /**
+   * Las DOS rutas de importacion van ANTES de `@Post(':id/synonyms')`, y no es
+   * cosmetico: es el mismo motivo que ya esta escrito para `@Get('search')` y
+   * `@Get('export')`. Nest resuelve las rutas en el orden en que se declaran.
+   *
+   * Con `@Post(':id/synonyms')` arriba, `POST /tariffs/import/synonyms` entraba
+   * por `agregarSinonimo` con id = "import" y su
+   * `@Body(new ZodValidationPipe(crearSinonimoSchema))` rechazaba el cuerpo
+   * multipart con 400 "Validacion fallida": el endpoint NUNCA fue alcanzable.
+   * `import` a secas se salvaba solo porque no hay ningun `@Post(':id')`; el dia
+   * que alguien lo agregue, cae con la misma.
+   *
+   * No las vuelvas a bajar: lo fija la prueba "las rutas de importacion se
+   * declaran antes de la ruta por id" de `tariffs.controller.spec.ts`.
+   */
   @Post('import')
   @Roles(UserRole.Admin)
   @UseInterceptors(FileInterceptor('file'))
@@ -253,6 +407,31 @@ export class TariffsController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ) {
     return this.importador.importarSinonimos(file.buffer, usuario.id);
+  }
+
+  @Post(':id/synonyms')
+  @Roles(UserRole.Admin)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Agrega un sinonimo a un arancel' })
+  @ApiBody({ schema: esquemaSwagger(crearSinonimoSchema) })
+  @ApiResponse({ status: 201, description: 'Sinonimo creado' })
+  @ApiResponse({ status: 404, description: 'Arancel no encontrado' })
+  @ApiResponse({ status: 409, description: 'El arancel ya tiene ese sinonimo' })
+  agregarSinonimo(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(crearSinonimoSchema)) dto: CrearSinonimoDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ) {
+    return this.tariffs.agregarSinonimo(id, dto, usuario.id);
+  }
+
+  @Delete(':id/synonyms/:synonymId')
+  @Roles(UserRole.Admin)
+  @ApiOperation({ summary: 'Borra un sinonimo de un arancel' })
+  @ApiResponse({ status: 200, description: 'Sinonimo borrado' })
+  @ApiResponse({ status: 404, description: 'Sinonimo no encontrado en ese arancel' })
+  eliminarSinonimo(@Param('id') id: string, @Param('synonymId') synonymId: string) {
+    return this.tariffs.eliminarSinonimo(id, synonymId);
   }
 }
 

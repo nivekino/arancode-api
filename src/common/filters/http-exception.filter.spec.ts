@@ -6,21 +6,30 @@ import type { ApiResponse } from '../interfaces/api-response.interface';
 
 type LoggerMock = jest.Mocked<Pick<LoggerService, 'error'>>;
 
-/** Host de Express simulado: captura el cuerpo y el status de la respuesta. */
-function crearHost(): {
+/**
+ * Host de Express simulado: captura el cuerpo y el status de la respuesta.
+ *
+ * `headersSent` y `destroy` existen por la exportacion a Excel (feature #6): una
+ * respuesta que ya empezo a escribir el archivo NO admite
+ * `response.status().json()`. Por omision `headersSent` es `false`, que es el
+ * caso de todos los endpoints que responden JSON.
+ */
+function crearHost(opciones: { headersSent?: boolean } = {}): {
   host: ArgumentsHost;
   json: jest.Mock<unknown, [ApiResponse]>;
   status: jest.Mock;
+  destroy: jest.Mock;
 } {
   const json = jest.fn<unknown, [ApiResponse]>();
   const status = jest.fn().mockReturnValue({ json });
+  const destroy = jest.fn();
   const host = {
     switchToHttp: () => ({
-      getResponse: () => ({ status }),
+      getResponse: () => ({ status, destroy, headersSent: opciones.headersSent ?? false }),
       getRequest: () => ({ method: 'POST', url: '/api/tariffs' }),
     }),
   } as unknown as ArgumentsHost;
-  return { host, json, status };
+  return { host, json, status, destroy };
 }
 
 /**
@@ -148,5 +157,28 @@ describe('HttpExceptionFilter', () => {
     filtro.catch('una cadena suelta', host);
 
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 500, isError: true }));
+  });
+
+  /**
+   * La red de seguridad de la exportacion a Excel (diseño §4.4.3, autorizada por
+   * Kevin como D5).
+   *
+   * Con las cabeceras ya enviadas, `response.status(...).json(...)` no responde un
+   * 500: revienta DENTRO del propio filtro (`ERR_HTTP_HEADERS_SENT`) y el cliente
+   * se queda con un .xlsx truncado que dice HTTP 200. Ese es el modo de falla
+   * caro: Excel abre el archivo con menos filas, el usuario lo corrige y lo vuelve
+   * a subir, y el catalogo queda a medias sin que nada haya fallado.
+   *
+   * Es aditivo y solo entra en una rama que hoy ES un crash, asi que no puede
+   * empeorar ningun camino actual de los ~15 endpoints que pasan por aqui.
+   */
+  it('con las cabeceras ya enviadas registra y destruye la respuesta en vez de intentar escribir JSON', () => {
+    const { host, status, destroy } = crearHost({ headersSent: true });
+
+    filtro.catch(new Error('el zip se corto a media escritura'), host);
+
+    expect(status).not.toHaveBeenCalled();
+    expect(destroy).toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('POST /api/tariffs'));
   });
 });

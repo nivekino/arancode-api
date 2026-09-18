@@ -121,6 +121,24 @@ export const listarArancelesSchema = z.object({
 export type ListarArancelesDto = z.infer<typeof listarArancelesSchema>;
 
 /**
+ * Consulta de la exportacion a Excel.
+ *
+ * `rootId` espeja EXACTAMENTE `parentId` del listado (mismo tipo, misma regex):
+ * el arbol del front ya tiene ese id a la mano cuando el usuario esta parado en
+ * una rama. Ausente = arbol completo.
+ *
+ * No hay `take`/`skip`: exportar es lo contrario de paginar hacia el cliente. La
+ * paginacion ocurre DENTRO del servidor (ver `TariffExportService`), que es lo
+ * que mantiene la memoria acotada sin obligar al cliente a pedir 23 paginas.
+ */
+export const exportarArancelesSchema = z.object({
+  rootId: z.string().regex(/^\d+$/).optional(),
+  /** Que hojas lleva el libro. Con `both` (lo normal) trae las dos. */
+  kind: z.enum(['tariffs', 'synonyms', 'both']).default('both'),
+});
+export type ExportarArancelesDto = z.infer<typeof exportarArancelesSchema>;
+
+/**
  * Busqueda. `scope` decide sobre que columna se busca y es lo que se registra en
  * la bitacora.
  */

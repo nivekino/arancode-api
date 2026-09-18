@@ -58,6 +58,19 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     this.logger.error(`${request.method} ${request.url} -> ${statusCode}: ${mensajeInterno}`);
 
+    // Cabeceras ya enviadas: la respuesta empezo a escribirse (hoy, la
+    // exportacion a Excel) y este formato de error YA NO EXISTE para ella.
+    // `status().json()` aqui no responde un 500: revienta dentro del propio
+    // filtro (ERR_HTTP_HEADERS_SENT) y el cliente se queda con un archivo
+    // truncado que dice HTTP 200 — un .xlsx que Excel ABRE con menos filas. Se
+    // aborta la conexion para que la transferencia se vea incompleta, que es lo
+    // unico que queda por decir despues del primer byte. El error ya se registro
+    // arriba.
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
+
     response.status(statusCode).json(body);
   }
 

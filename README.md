@@ -88,6 +88,40 @@ scripts/db/                   aplicador de esquema, datos e índices
 
 ---
 
+## Restablecimiento de contraseña (contrato para `arancode-web`)
+
+Lo sirve **better-auth**, no un controlador nuestro, así que **no aparece en `/api/docs`** y **no
+lleva el envoltorio estándar** `{ statusCode, message, resource, isError }`: el front recibe la forma
+nativa de la librería, con el `message` en inglés.
+
+| Paso | Método y ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| 1. Pedir el enlace | `POST /api/auth/request-password-reset` | `{ "email": "…" }` | `200 { "status": true, "message": "If this email exists…" }` — **idéntica exista o no el usuario** |
+| 2. Fijar la contraseña | `POST /api/auth/reset-password` | `{ "token": "…", "newPassword": "…" }` | `200 { "status": true }` |
+
+Errores del paso 2: `400 INVALID_TOKEN` (inexistente, ya usado o vencido), `400 PASSWORD_TOO_SHORT`
+(mínimo 8), `400 PASSWORD_TOO_LONG` (máximo 128).
+
+Cuatro cosas que el front tiene que respetar:
+
+1. **No mandes `redirectTo`.** El destino del enlace lo decide el servidor con `PASSWORD_RESET_URL`.
+2. **Muestra siempre el mismo mensaje** en el paso 1, exista o no el correo: la respuesta genérica es
+   la protección contra enumeración de usuarios, y la librería incluso iguala los tiempos.
+3. **Borra el token de la barra de direcciones** con `history.replaceState` en cuanto lo leas. Si no,
+   queda en el historial y viaja en la cabecera `Referer`.
+4. **Sin analítica ni recursos de terceros en esa ruta.** Un `?token=` en una página instrumentada es
+   un token en el registro de otra empresa.
+
+El flujo se enciende con el bloque `MAIL_*` de [`.env.example`](.env.example). **Sin él la API
+arranca igual y el paso 1 responde `400 "Reset password isn't enabled"`**: es un apagado ruidoso a
+propósito, porque la alternativa —un `200 "revisa tu correo"` sin correo enviado— parece funcionar.
+En `production` el bloque es obligatorio y la API no arranca sin él.
+
+Para probarlo en local sin relevo real hay un **Mailpit** bajo su propio perfil:
+`docker compose --profile mail up -d --wait mailpit` y la bandeja en `http://localhost:8025`.
+
+---
+
 ## Lo que hay que saber antes de tocar el código
 
 Tres cosas fallan **en silencio** en este repositorio. La lista completa (veinte puntos) está en

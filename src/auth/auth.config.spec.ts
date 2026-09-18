@@ -1,5 +1,8 @@
 import * as bcrypt from 'bcrypt';
-import { BCRYPT_SALT_ROUNDS, normalizarPrefijoBcrypt } from './auth.config';
+import type { LoggerService } from '@nestjs/common';
+import type { BetterAuthOptions } from 'better-auth';
+import type { EnvironmentVariables } from '../config/env.validation';
+import { BCRYPT_SALT_ROUNDS, normalizarPrefijoBcrypt, opcionesDeAuth } from './auth.config';
 
 const CLAVE = 'clave-de-prueba-del-spec';
 
@@ -109,5 +112,199 @@ describe('BCRYPT_SALT_ROUNDS', () => {
   it('escribe el costo dentro del hash, que es lo que permite subirlo sin romper los viejos', async () => {
     const hash = await bcrypt.hash('x', BCRYPT_SALT_ROUNDS);
     expect(hash).toContain(`$${String(BCRYPT_SALT_ROUNDS)}$`);
+  });
+});
+
+// ===========================================================================
+// Bateria T19-T25 del diseno (progress/design_restablecimiento_de_contrasena.md
+// seccion 5): la configuracion nueva de better-auth para el restablecimiento
+// de contrasena.
+//
+// Estas pruebas llaman a `opcionesDeAuth(...)`, NUNCA a `crearAuth`: construir
+// la instancia de better-auth abre un pool de PostgreSQL
+// (docs/verifications.md seccion 4). Esa extraccion es justo lo que permite
+// verificar en Nivel A la configuracion que antes solo se podia declarar.
+//
+// Datos: TODO inventado, dominio `example.test`.
+// ===========================================================================
+
+const DESTINATARIO_DE_PRUEBA = 'persona@example.test';
+
+/**
+ * Fixtures con `satisfies`, no con anotacion de tipo: con la anotacion,
+ * `no-misused-spread` marca el `...` y el hook `PostToolUse` (eslint --fix en
+ * cada guardado) deja el archivo tocado. Acoplamiento #14.
+ */
+const CONFIG_SIN_CORREO = {
+  NODE_ENV: 'test',
+  PORT: 3000,
+  DB_HOST: 'localhost',
+  DB_PORT: 5432,
+  DB_USER: 'postgres',
+  DB_PASS: 'solo-local',
+  DB_NAME: 'arancode',
+  AUTH_SECRET: 'x'.repeat(32),
+  AUTH_BASE_URL: 'http://localhost:3000',
+  CORS_ORIGINS: ['http://localhost:5173'],
+  // MAIL_SECURE tiene valor por omision en el esquema, asi que despues de
+  // validar SIEMPRE trae un booleano: no es opcional en el tipo de salida.
+  MAIL_SECURE: false,
+  PASSWORD_RESET_TOKEN_TTL_MINUTES: 30,
+} satisfies EnvironmentVariables;
+
+const CONFIG_CON_CORREO = {
+  ...CONFIG_SIN_CORREO,
+  MAIL_HOST: 'smtp.example.test',
+  MAIL_PORT: 587,
+  MAIL_SECURE: false,
+  MAIL_FROM: 'arancode <no-reply@example.test>',
+  PASSWORD_RESET_URL: 'http://localhost:5173/restablecer-contrasena',
+} satisfies EnvironmentVariables;
+
+/** Doble del callback de envio. No manda nada: aqui solo importa si se registra. */
+const enviarRestablecimiento = jest.fn((): Promise<void> => Promise.resolve());
+
+function crearDeps() {
+  const registrado: string[] = [];
+  const anotar = (mensaje: unknown, ...extra: unknown[]): void => {
+    registrado.push(
+      [mensaje, ...extra].map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(' '),
+    );
+  };
+  const logger: LoggerService = {
+    log: jest.fn(anotar),
+    warn: jest.fn(anotar),
+    error: jest.fn(anotar),
+  };
+  return { deps: { logger, enviarRestablecimiento }, registrado };
+}
+
+/**
+ * Extrae el verificador de contrasenas declarado en las opciones. Lanza si no
+ * existe: sin el, los 8 usuarios con hash `2y` dejan de poder entrar y el
+ * sintoma seria "contraseña incorrecta", no un error.
+ */
+function verificadorDe(opciones: BetterAuthOptions) {
+  const verify = opciones.emailAndPassword?.password?.verify;
+  if (!verify) {
+    throw new Error('opcionesDeAuth no declaro emailAndPassword.password.verify');
+  }
+  return verify;
+}
+
+describe('opcionesDeAuth - restablecimiento de contrasena', () => {
+  /**
+   * El interruptor de la feature. Con correo configurado, better-auth recibe el
+   * callback y el flujo funciona.
+   */
+  it('registra sendResetPassword solo cuando hay correo configurado', () => {
+    const { deps } = crearDeps();
+
+    const opciones = opcionesDeAuth(CONFIG_CON_CORREO, deps);
+
+    expect(typeof opciones.emailAndPassword.sendResetPassword).toBe('function');
+  });
+
+  /**
+   * Y sin el bloque `MAIL_*` la opcion NO se pasa, aunque la dependencia exista:
+   * better-auth responde 400 "Reset password isn't enabled". Apagado RUIDOSO.
+   * La alternativa —registrar siempre el callback y que el envio falle— da un
+   * 200 "revisa tu correo" con un token creado en la base y ningun correo
+   * enviado: la feature parece funcionar y no funciona.
+   */
+  it('sin correo configurado no registra sendResetPassword, para que el flujo quede apagado y no falle en silencio', () => {
+    const { deps } = crearDeps();
+
+    const opciones = opcionesDeAuth(CONFIG_SIN_CORREO, deps);
+
+    expect(opciones.emailAndPassword.sendResetPassword).toBeUndefined();
+  });
+
+  /**
+   * Criterio 1: vigencia limitada, y EXPLICITA. Sin declararla se hereda la hora
+   * por omision de la libreria. La configuracion esta en minutos porque es como
+   * se habla del plazo; better-auth la quiere en segundos.
+   */
+  it('la vigencia del enlace sale de la configuracion y se declara en segundos', () => {
+    const { deps } = crearDeps();
+
+    const opciones = opcionesDeAuth(
+      { ...CONFIG_CON_CORREO, PASSWORD_RESET_TOKEN_TTL_MINUTES: 45 },
+      deps,
+    );
+
+    expect(opciones.emailAndPassword.resetPasswordTokenExpiresIn).toBe(45 * 60);
+  });
+
+  /**
+   * CANDADO. `auth_user."emailVerified"` es `boolean NOT NULL DEFAULT false` y
+   * no hay evidencia de que ninguno de los 8 usuarios existentes este en `true`.
+   * Con `requireEmailVerification: true`, el `sign-in` responde 403 a todos
+   * ellos y dispara `sendVerificationEmail`, que esta feature NO configura:
+   * nadie entraria y no habria forma de arreglarlo desde la aplicacion.
+   *
+   * Esta feature agrega servicio de correo, asi que la tentacion es obvia.
+   * Verificar el correo es OTRA feature (D6 + D3), con su propia decision sobre
+   * las cuentas ya existentes.
+   */
+  it('mantiene requireEmailVerification en false: esta feature no la cambia', () => {
+    const { deps } = crearDeps();
+
+    const opciones = opcionesDeAuth(CONFIG_CON_CORREO, deps);
+
+    expect(opciones.emailAndPassword.requireEmailVerification).toBe(false);
+  });
+
+  /**
+   * Criterio 2, la mitad que si es nuestra. Quien restablece su contraseña suele
+   * hacerlo porque teme que alguien mas entro: dejar viva la sesion del atacante
+   * vuelve inutil el restablecimiento. Costo aceptado: la persona sale de sus
+   * otros dispositivos.
+   */
+  it('revoca las sesiones abiertas al restablecer la contraseña', () => {
+    const { deps } = crearDeps();
+
+    const opciones = opcionesDeAuth(CONFIG_CON_CORREO, deps);
+
+    expect(opciones.emailAndPassword.revokeSessionsOnPasswordReset).toBe(true);
+  });
+
+  /**
+   * El refactor mueve `password.hash` y `password.verify` de sitio. Si se
+   * perdieran, better-auth volveria a su scrypt por omision: los 8 usuarios
+   * existentes dejarian de entrar Y el canje de esta misma feature guardaria la
+   * contraseña nueva con scrypt, de modo que la persona no podria entrar ni con
+   * la clave que acaba de fijar. Acoplamiento #3.
+   */
+  it('sigue verificando con bcrypt un hash con prefijo 2y despues de extraer las opciones', async () => {
+    const { deps } = crearDeps();
+    const hash2y = await hashConPrefijo2y(CLAVE);
+
+    const verify = verificadorDe(opcionesDeAuth(CONFIG_CON_CORREO, deps));
+
+    await expect(verify({ hash: hash2y, password: CLAVE })).resolves.toBe(true);
+  });
+
+  /**
+   * Criterio 3, canales 4 y 5. El logger por omision de better-auth escribe a
+   * consola —fuera de Winston y fuera de los archivos rotados— con
+   * `console.error(mensaje, ...args)`. Y `runInBackgroundOrAwait` lo invoca con
+   * el OBJETO DE ERROR COMPLETO como argumento extra.
+   *
+   * El adaptador traslada SOLO el mensaje y descarta los `...args`: mismo
+   * criterio que `WinstonLoggerService`, que nunca serializa un objeto
+   * arbitrario. Se prefiere esto a `logger: { disabled: true }`, que ademas
+   * apagaria el aviso "Reset password isn't enabled" — el apagado ruidoso.
+   */
+  it('el logger que recibe better-auth no traslada al log los argumentos extra', () => {
+    const { deps, registrado } = crearDeps();
+    const errorConCorreo = Object.assign(new Error(`550 <${DESTINATARIO_DE_PRUEBA}> rejected`), {
+      rejected: [DESTINATARIO_DE_PRUEBA],
+    });
+
+    const opciones = opcionesDeAuth(CONFIG_CON_CORREO, deps);
+    opciones.logger?.log?.('error', 'Failed to run background task:', errorConCorreo);
+
+    expect(registrado).toEqual(['Failed to run background task:']);
   });
 });

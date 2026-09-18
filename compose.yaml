@@ -72,5 +72,58 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-solo-local-cambiame-no-es-un-secreto-real}
       AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:3000}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      # Bloque de correo OBLIGATORIO aqui, y no por gusto: este servicio arranca
+      # con NODE_ENV=production (arriba), y en production `env.validation.ts`
+      # exige MAIL_HOST —"sin correo no hay restablecimiento"—. Sin estas
+      # variables el contenedor no valida su entorno y SALE CON CODIGO 1, que es
+      # justo lo que rompio el docker-smoke de CI.
+      #
+      # Apunta a `mailpit`, que vive en el perfil `mail`. Si no se levanta ese
+      # perfil, la API arranca y sirve igual: nodemailer no conecta hasta que hay
+      # un correo que mandar. Para ejercitar el envio:
+      #   docker compose --profile app --profile mail up -d --wait
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_SECURE: ${MAIL_SECURE:-false}
+      MAIL_FROM: ${MAIL_FROM:-arancode <no-reply@arancode.local>}
+      # Su ORIGEN tiene que estar en CORS_ORIGINS (regla 4 del esquema de entorno).
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:5173/restablecer-contrasena}
     ports:
       - '${PORT:-3000}:3000'
+
+  # SMTP de PRUEBAS. Solo con `--profile mail`, nunca en el camino normal:
+  #
+  #   docker compose --profile mail up -d --wait mailpit     # bandeja: http://localhost:8025
+  #   docker compose --profile mail down -v
+  #
+  # Existe para que los casos B17 a B21 del restablecimiento de contrasena sean
+  # REPRODUCIBLES en vez de quedar para siempre en "pendiente por falta de un
+  # relevo". Mailpit acepta todo el correo que le manden y no lo entrega a
+  # nadie: nada sale de esta maquina.
+  #
+  # Para apuntarle la API:
+  #   MAIL_HOST=mailpit (o localhost desde el host), MAIL_PORT=1025,
+  #   MAIL_SECURE=false, sin MAIL_USER ni MAIL_PASSWORD.
+  #
+  # ⚠️ NO es un relevo de produccion: no cifra, no autentica y guarda los
+  # mensajes en memoria. Si aparece en un `.env` que no sea local, es un error.
+  mailpit:
+    profiles: [mail]
+    image: axllent/mailpit:latest
+    environment:
+      # Sin persistencia: la bandeja muere con el contenedor, igual que la base.
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      # Puerto del HOST, con variable propia. NO se reutiliza `MAIL_PORT`: esa es
+      # la que dice a que puerto se CONECTA la aplicacion, y si alguien la pone
+      # en 587 para un proveedor real, compose publicaria el 587 de la maquina.
+      # Son dos cosas distintas aunque casi siempre valgan lo mismo.
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 2s
+      timeout: 3s
+      retries: 30

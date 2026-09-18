@@ -302,6 +302,57 @@ CREATE INDEX IF NOT EXISTS idx_searches_created ON searches (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_searches_user    ON searches (user_id);
 
 -- =============================================================================
+-- 3. Respaldo de la limpieza de aranceles que eran textos de sinonimo
+-- =============================================================================
+-- Feature #2. La operacion BORRA filas de `tariffs`, asi que su respaldo vive en
+-- la misma base y se escribe DENTRO de la misma transaccion que el cambio: o
+-- existen los dos, o no existe ninguno. Esa es la propiedad que ningun archivo
+-- en disco puede dar.
+--
+-- No sustituye al volcado fisico previo (`pg_dump`), que es la red de seguridad
+-- externa y se toma y se VERIFICA antes de tocar la base real.
+
+CREATE TABLE IF NOT EXISTS synonym_cleanup_batches (
+  id          text        PRIMARY KEY,          -- lo genera la aplicacion (randomUUID)
+  applied_at  timestamptz NOT NULL DEFAULT now(),
+  applied_by  text,
+  restored_at timestamptz,                      -- no nulo = el lote ya se deshizo
+  items       integer     NOT NULL DEFAULT 0,
+  -- Conteos ANTES y DESPUES: el informe de lo que paso sobrevive al proceso y se
+  -- puede auditar dias despues.
+  counts      jsonb       NOT NULL,
+  -- SET NULL: el respaldo sobrevive a la baja del administrador que lo aplico.
+  -- `auth_user` es tabla de better-auth y NO participa de las transacciones de
+  -- TypeORM: aqui solo se guarda el id que ya traia la sesion.
+  CONSTRAINT fk_cleanup_batch_author FOREIGN KEY (applied_by)
+    REFERENCES auth_user (id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS synonym_cleanup_items (
+  id                 bigserial PRIMARY KEY,
+  batch_id           text      NOT NULL,
+  -- Id ORIGINAL del arancel borrado. Va deliberadamente SIN llave foranea a
+  -- `tariffs`: la fila a la que apunta YA NO EXISTE cuando el respaldo se lee, y
+  -- ese es justo el punto. Una FK aqui haria el respaldo imposible. No la
+  -- agregues "para arreglarlo".
+  tariff_id          bigint    NOT NULL,
+  target_tariff_id   bigint    NOT NULL,
+  -- La fila completa + sus sinonimos + sus hijos con su parent_id previo. Es
+  -- jsonb y no columnas sueltas porque guarda tres formas distintas y porque un
+  -- respaldo debe sobrevivir a que `tariffs` gane una columna. No lleva datos
+  -- personales: codigos, descripciones de arancel e ids opacos.
+  snapshot           jsonb     NOT NULL,
+  -- El sinonimo insertado en el arancel destino, o NULL si el termino ya existia
+  -- y se omitio por duplicado.
+  created_synonym_id bigint,
+  CONSTRAINT fk_cleanup_item_batch FOREIGN KEY (batch_id)
+    REFERENCES synonym_cleanup_batches (id) ON DELETE CASCADE,
+  CONSTRAINT uq_cleanup_item UNIQUE (batch_id, tariff_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cleanup_items_batch ON synonym_cleanup_items (batch_id);
+
+-- =============================================================================
 -- Nota sobre `updated_at`
 -- =============================================================================
 -- No hay trigger que lo mantenga: lo escribe TypeORM con @UpdateDateColumn, y la

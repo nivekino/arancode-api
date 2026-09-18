@@ -7,6 +7,7 @@ import { UserRole } from '../users/enums/user-role.enum';
 import { TariffsController } from './tariffs.controller';
 import type { TariffExportService } from './tariff-export.service';
 import type { TariffImportService } from './tariff-import.service';
+import type { TariffSynonymCleanupService } from './tariff-synonym-cleanup.service';
 import type { TariffsService } from './tariffs.service';
 
 type ServicioMock = jest.Mocked<
@@ -27,6 +28,9 @@ type ImportadorMock = jest.Mocked<
   Pick<TariffImportService, 'importarAranceles' | 'importarSinonimos'>
 >;
 type ExportadorMock = jest.Mocked<Pick<TariffExportService, 'prepararAlcance' | 'escribir'>>;
+type LimpiezaMock = jest.Mocked<
+  Pick<TariffSynonymCleanupService, 'informe' | 'aplicar' | 'restaurar'>
+>;
 
 const usuario: UsuarioAutenticado = {
   id: 'usr_1',
@@ -92,6 +96,8 @@ describe('TariffsController - autorizacion declarada', () => {
     ['eliminarSinonimo'],
     ['importarAranceles'],
     ['importarSinonimos'],
+    ['aplicarLimpieza'],
+    ['restaurarLimpieza'],
   ] as [keyof TariffsController][])(
     'el endpoint de escritura %s exige rol de administrador',
     (metodo) => {
@@ -191,6 +197,38 @@ describe('TariffsController - autorizacion declarada', () => {
     expect(rutas.indexOf('import/synonyms')).toBeLessThan(posicionSinonimosPorId);
   });
 
+  /**
+   * El informe enumera irregularidades del catalogo y es lo que firma quien
+   * autoriza la limpieza: es material de administracion, igual que
+   * `GET /tariffs/export`. Ademas es una LECTURA, asi que la regla "todo endpoint
+   * de escritura exige administrador" no lo decide sola — es una decision de
+   * negocio tomada en el §2.1 del diseño.
+   */
+  it('el informe exige rol de administrador', () => {
+    expect(rolesDe('informeCandidatos')).toEqual([UserRole.Admin]);
+  });
+
+  /**
+   * Misma regla que `search`, `export` e `import/synonyms`, y este repositorio ya
+   * pago el defecto una vez: Nest resuelve por ORDEN DE DECLARACION. Con
+   * `@Get(':id')` arriba, `GET /tariffs/synonym-candidates` entraria por ahi con
+   * id = "synonym-candidates" y devolveria 404 "Arancel no encontrado", y
+   * `POST /tariffs/synonym-candidates/apply` respondería 400 de validacion.
+   */
+  it('las rutas de limpieza se declaran antes de la ruta por id', () => {
+    const rutas = Object.getOwnPropertyNames(TariffsController.prototype)
+      .filter((n) => n !== 'constructor')
+      .map((n) => rutaDe(n as keyof TariffsController))
+      .filter((ruta) => ruta !== undefined);
+
+    const posicionId = rutas.indexOf(':id');
+
+    expect(rutas).toContain('synonym-candidates');
+    expect(rutas.indexOf('synonym-candidates')).toBeLessThan(posicionId);
+    expect(rutas.indexOf('synonym-candidates/apply')).toBeLessThan(posicionId);
+    expect(rutas.indexOf('synonym-candidates/rollback')).toBeLessThan(posicionId);
+  });
+
   it('declara 201 en el alta de un arancel, no el 200 por omision', () => {
     const codigo = Reflect.getMetadata(HTTP_CODE_METADATA, manejador('crear')) as
       number | undefined;
@@ -203,6 +241,7 @@ describe('TariffsController - delegacion', () => {
   let tariffs: ServicioMock;
   let importador: ImportadorMock;
   let exportador: ExportadorMock;
+  let limpieza: LimpiezaMock;
   let controlador: TariffsController;
 
   beforeEach(() => {
@@ -219,10 +258,12 @@ describe('TariffsController - delegacion', () => {
     };
     importador = { importarAranceles: jest.fn(), importarSinonimos: jest.fn() };
     exportador = { prepararAlcance: jest.fn(), escribir: jest.fn() };
+    limpieza = { informe: jest.fn(), aplicar: jest.fn(), restaurar: jest.fn() };
     controlador = new TariffsController(
       tariffs as unknown as TariffsService,
       importador as unknown as TariffImportService,
       comoDependencia<TariffExportService>(exportador),
+      comoDependencia<TariffSynonymCleanupService>(limpieza),
     );
   });
 
@@ -278,6 +319,26 @@ describe('TariffsController - delegacion', () => {
     void controlador.importarAranceles(archivo, usuario);
 
     expect(importador.importarAranceles).toHaveBeenCalledWith(archivo.buffer, 'usr_1');
+  });
+
+  it('el informe de candidatos delega la consulta ya validada al servicio de limpieza', () => {
+    const consulta = { take: 200, skip: 0 };
+    void controlador.informeCandidatos(consulta);
+
+    expect(limpieza.informe).toHaveBeenCalledWith(consulta);
+  });
+
+  it('aplicar la limpieza pasa el id del administrador que la autoriza', () => {
+    const lote = { items: [{ tariffId: '8412', targetTariffId: '8411' }], dryRun: false };
+    void controlador.aplicarLimpieza(lote, usuario);
+
+    expect(limpieza.aplicar).toHaveBeenCalledWith(lote, 'usr_1');
+  });
+
+  it('restaurar la limpieza pasa el id del lote y no el cuerpo completo', () => {
+    void controlador.restaurarLimpieza({ batchId: 'lote-1' });
+
+    expect(limpieza.restaurar).toHaveBeenCalledWith('lote-1');
   });
 
   it('importarSinonimos usa el importador de sinonimos y no el de aranceles', () => {

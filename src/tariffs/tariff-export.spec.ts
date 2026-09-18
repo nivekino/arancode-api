@@ -11,6 +11,7 @@ import {
   type AlcanceExportacion,
 } from './tariff-export.service';
 import type { TariffImportService } from './tariff-import.service';
+import type { TariffSynonymCleanupService } from './tariff-synonym-cleanup.service';
 import { TariffsController } from './tariffs.controller';
 import type { TariffsService } from './tariffs.service';
 
@@ -392,6 +393,7 @@ function crearControlador() {
     comoDependencia<TariffsService>({}),
     comoDependencia<TariffImportService>({}),
     comoDependencia<TariffExportService>(exportador),
+    comoDependencia<TariffSynonymCleanupService>({}),
   );
   return { controlador, exportador };
 }

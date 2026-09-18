@@ -121,17 +121,17 @@ aquí**. La instrucción es explícita en las cuatro definiciones de rol: **no l
 
 ## 4. Línea base vigente
 
-**Medida el 2026-09-11**, al cerrar la exportacion a Excel (feature #6). El historico de abajo
-conserva cada medicion con su fecha y su motivo.
+**Medida el 2026-09-17**, al pasar a `in_review` el restablecimiento de contraseña (feature #5).
+El historico de abajo conserva cada medicion con su fecha y su motivo.
 
 | | |
 |---|---|
 | **Advertencias de deuda** | **0** |
 | **Errores** | 0 |
-| **Advertencias de entorno** (no cuentan) | sin feature activa (según el momento del ciclo) |
-| **Piso de cobertura** (`rules.cobertura_minima`) | líneas **83** · sentencias **82** · funciones **73** · ramas **65** |
-| **Cobertura medida** | líneas **86.91** · sentencias **86.05** · funciones **76.66** · ramas **68.62** (247 pruebas en 19 suites) |
-| **Vulnerabilidades de `pnpm audit`** | **0** (ver §6.2) |
+| **Advertencias de entorno** (no cuentan) | sin feature activa (según el momento del ciclo); parche de Node distinto al de `.nvmrc` |
+| **Piso de cobertura** (`rules.cobertura_minima`) | líneas **85** · sentencias **84** · funciones **78** · ramas **67** |
+| **Cobertura medida** | líneas **89.05** · sentencias **88.45** · funciones **82.4** · ramas **70.7** (321 pruebas en 23 suites) |
+| **Vulnerabilidades de `pnpm audit`** | **0** (ver §6.2), verificado tras agregar `nodemailer` |
 
 ### Histórico de la línea base
 
@@ -141,6 +141,9 @@ conserva cada medicion con su fecha y su motivo.
 | 2026-09-11 | 84.8 / 83.95 / 74.55 / 66.33 | 80 / 80 / 71 / 62 (sin cambio) | Alta de usuarios (feature #4). Holgura de 4.8 puntos en líneas: menor que los 5 que pide esta sección para subir el piso. |
 | 2026-09-11 | 86.91 / 86.05 / 76.66 / 68.62 | **83 / 82 / 73 / 65** | Exportación a Excel (feature #6), fase GREEN. Holgura ≥ 5 puntos en las **cuatro** métricas (6.91 / 6.05 / 5.66 / 6.62): el trinquete sube en la misma pasada. `tariff-export.service.ts` nace con sus 19 pruebas propias y empuja los números hacia arriba. |
 | 2026-09-11 | 86.91 / 86.05 / 76.66 / 68.62 | 83 / 82 / 73 / 65 (sin cambio) | Corrección del orden de rutas de importación (feature #6, vuelta acotada tras el Nivel B). La prueba nueva afirma sobre metadatos de rutas ya cubiertas, así que los porcentajes no se movieron: holgura 3.91 / 4.05 / 3.66 / 3.62, por debajo de los 5 puntos. **Ningún piso se bajó.** |
+| 2026-09-17 | 88.46 / 87.85 / 79.9 / 70.56 | **84 / 84 / 76 / 67** | Limpieza de aranceles que son sinónimos (feature #2), fase GREEN. `tariff-synonym-cleanup.service.ts` nace con sus 29 pruebas propias y empuja los cuatro números hacia arriba: holgura 5.46 / 5.85 / 6.9 / 5.56, ≥ 5 puntos en las **cuatro** métricas, así que el trinquete sube en la misma pasada. |
+| 2026-09-17 | 88.83 / 88.2 / 80.55 / 70.99 | 84 / 84 / 76 / 67 (sin cambio) | Limpieza de aranceles que son sinónimos (feature #2), vuelta de correcciones tras el rechazo del `reviewer`: tres pruebas nuevas (283 → 286) que cierran el camino de la restauración. Holgura 4.83 / 4.2 / 4.55 / 3.99, por debajo de los 5 puntos. **Ningún piso se bajó.** |
+| 2026-09-17 | 89.05 / 88.45 / 82.4 / 70.7 | **85** / 84 / **78** / 67 | Restablecimiento de contraseña (feature #5), fase GREEN. 35 pruebas nuevas (286 → 321) y tres archivos nuevos con cobertura propia (`src/mail/**`, `src/auth/password-reset.ts`); además, extraer `opcionesDeAuth()` saca a `auth.config.ts` de su zona no cubierta, que es de donde viene el salto de **funciones** (80.55 → 82.4). Holgura 5.05 / 4.45 / 6.4 / 3.7: **sólo líneas y funciones llegan a los 5 puntos**, así que sólo esas dos suben. Sentencias y ramas se quedan donde estaban — **ningún piso se bajó**. Las ramas casi no se mueven porque las que aporta esta feature (el interruptor del correo, las tres reglas cruzadas) son pocas frente a las que siguen sin cubrir en `tariffs.service.ts` y en la limpieza de sinónimos. |
 
 ### Qué queda sin cubrir, y por qué
 
@@ -152,6 +155,9 @@ El 16% de sentencias sin cubrir se concentra en piezas que el Nivel A no puede a
 | `auth.config.ts` (parcial) | Construir la instancia de better-auth abre un pool de PostgreSQL. Lo cubierto es lo que se puede probar sin base: `normalizarPrefijoBcrypt` y el costo de bcrypt. El resto es Nivel B. |
 | `dto/*.ts` | Son declaraciones de esquemas. Se ejercitan indirectamente por los pipes y los controladores; un test que solo importara el esquema subiría el número sin probar nada. |
 | Ramas de escritura de `tariffs.service.ts` | `crear`, `actualizar` y `eliminar` corren dentro de `dataSource.transaction`. Mockear la transacción completa prueba el mock; el comportamiento real es Nivel B (casos B6 de la suite e2e). |
+| Ramas de `tariff-synonym-cleanup.service.ts` que dependen de PostgreSQL | El Nivel A fija el **orden** de los pasos y la **aritmética** de los conteos con dobles. Lo que no puede cubrir —`ON DELETE CASCADE`, `SET NULL`, el `FOR UPDATE` y el `ROLLBACK` real— es Nivel B: casos B-C1 a B-C8 de `progress/impl_limpiar_aranceles_que_son_sinonimos.md`, **pendientes**. |
+| `auth.config.ts` (menos que antes) | Desde la feature #5 la configuración entera se verifica con `opcionesDeAuth()`, que es pura. Lo que sigue fuera es `crearAuth` y `crearPoolDeAuth`: las dos abren un pool de PostgreSQL. Eso es Nivel B, y por construcción. |
+| `src/mail/mail.module.ts` | Excluido de la cobertura como todos los `*.module.ts` (`collectCoverageFrom`). Lo que decide —qué transporte se construye y que se cierra al apagar— se prueba levantando la aplicación: Nivel B. |
 
 ### Cuando el conteo se mueve
 
@@ -180,6 +186,7 @@ se registra cada verificación que se **rompió a propósito** para confirmar qu
 | `pnpm.overrides` movido a `package.json` (donde estaba con npm) | Que los overrides siguieran aplicándose | **Dejaron de aplicarse en silencio**: pnpm 12 ya no lee el campo `pnpm` de `package.json`, solo advierte. La auditoría habría vuelto a 8 avisos con la instalación en verde. Viven en `pnpm-workspace.yaml`; verificado con `pnpm why multer` → 2.3.0. | 2026-09-10 |
 | El **pool de better-auth**, buscando quien lo cierra | Que alguien lo cerrara | **Nadie**: vivía dentro de `crearAuth()` y no había referencia. La suite e2e terminaba con *"Jest did not exit one second after the test run"* — el mismo defecto visto desde las pruebas. En un contenedor, `docker stop` dejaba conexiones colgadas hasta que expiran. Ahora es el proveedor `AUTH_POOL`, `AuthModule` lo cierra en `onModuleDestroy`, y `main.ts` llama a `enableShutdownHooks()` para que corra también con una señal del sistema. | 2026-09-10 |
 | **Construir la imagen** con el `Dockerfile` sobre pnpm | Que construyera | **`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`** sobre `catalogs`: no copiaba `pnpm-workspace.yaml`, donde viven los `overrides` y el `catalog` al que apunta `"typescript": "catalog:"`. Se agregó al `COPY`. | 2026-09-10 |
+| **`debug: true` y `logger: true` en el transporte SMTP** (lo que justifica T3 de la feature #5) | Que el correo del destinatario apareciera en la salida | **Confirmado, y peor de lo esperado.** Contra un receptor SMTP mínimo levantado en `127.0.0.1` —nada salió de la máquina—, nodemailer escribió **42 líneas** a la consola, entre ellas `DEBUG [...] C: RCPT TO:<persona@example.test>`: la dirección completa, en claro, en stdout — que en un contenedor es un log. Con `logger: false, debug: false` restaurados: **0 líneas** y ninguna coincidencia. Por eso los dos valores se declaran por escrito en `opcionesDeTransporte` aunque ya sean los de omisión, y por eso T3 los fija. | 2026-09-17 |
 | **El smoke de `compose --profile app`**, el mismo que afirma CI | 401 en un endpoint protegido sin sesión | **500 `Database schema mismatch`**: la base de `compose` usa tmpfs y nadie le aplicaba el esquema. El healthcheck solo comprueba que se pueda **consultar**, no que existan las tablas, así que los dos contenedores se veían *healthy* con la base vacía — y el job `docker-smoke` habría fallado en el primer push. El DDL se monta ahora en `/docker-entrypoint-initdb.d`. | 2026-09-10 |
 
 ---

@@ -5,6 +5,76 @@ Archivo **append-only**. Se escribe al cerrar una feature, moviendo aquí el res
 
 ---
 
+## 2026-09-18 — Feature #7: `el_informe_revela_los_sinonimos_que_se_borraran` → `done`
+
+Nacio de ejecutar el Nivel B contra una copia del catalogo real, y su historia es el mejor argumento
+que tiene este repositorio a favor de esa puerta.
+
+### El hallazgo
+
+El informe que una persona **firma** antes de mover 158 aranceles no decia que la operacion **borra
+filas de `synonyms`**. En el catalogo real son **106 de 172**: el 62% de los sinonimos propios.
+
+### El primer intento estaba bien escrito y mal planteado
+
+Se implemento un campo calculado con una subconsulta sobre el estado previo. El Nivel A quedo en
+verde, el codigo hacia exactamente lo que decia, y una revision de codigo no habria objetado nada.
+Contra el catalogo real reporto **0** donde el `dryRun` reporta **106**.
+
+La medicion que lo explico: **un candidato aislado no produce ninguna colision**; los 158 juntos
+producen 106. Hay **68 destinos para 158 candidatos** y hasta **13 candidatos por destino**, asi que
+**las colisiones las crea el propio lote al avanzar** — cada candidato inserta su termino en el
+destino y mueve ahi sus sinonimos, y el siguiente choca contra lo que el anterior acaba de poner.
+
+**Ninguna consulta sobre el estado previo puede predecirlo.** Y publicar `synonymRowsToDelete: 0`
+habria hecho que alguien firmara *"no se borra nada"* justo cuando se borran 106: peor que no tener
+el campo.
+
+### Lo que se construyo en su lugar
+
+Kevin eligio **"el dryRun es lo que se firma"**, y se hizo cumplir por codigo en vez de por
+procedimiento escrito:
+
+- Los tres campos engañosos **se revirtieron por completo**.
+- El informe **declara su limite** —en el esquema de zod y en Swagger— con el porque y los numeros
+  medidos.
+- `apply` con `dryRun: false` **exige** `confirmed: { synonymRowsToDelete, tariffsToRemove }`, y
+  `afirmarConfirmacion()` compara **dentro de la misma transaccion** contra lo MEDIDO —no contra lo
+  que el llamador mando, que seria teatro— y lanza `ConflictException` **sin COMMIT** si no cuadra.
+
+Protege ademas un caso real: entre revisar el informe y aplicar, alguien pudo capturar un sinonimo
+que cambia el numero.
+
+### La verificacion, contra el catalogo real
+
+| Paso | Resultado |
+|---|---|
+| `dryRun` | 158 aplicables, **106 filas por borrar** |
+| Confirmacion **equivocada** (`0`) | **409 sin COMMIT**; base intacta y **cero** registros de lote |
+| Confirmacion **correcta** (`106`) | 200, aplicado |
+| `rollback` | 106 recreados, 66 reasignados, conteos exactos de vuelta |
+
+**La confirmacion que el servidor rechaza es exactamente la que habria producido el enfoque
+descartado.** Si ese campo se hubiera publicado, la operacion se habria aplicado borrando 106 filas
+con una firma que decia 0.
+
+**327/327** pruebas en 23 suites; cobertura 89.21 / 88.62 / 82.77 / 71.31 sobre el piso 85/84/78/67 —
+holgura por debajo de 5 puntos, el trinquete no sube. `node scripts/e2e-docker.mjs` → **21/21**, con
+B-C3, B-C4 y B-C5 actualizados al contrato nuevo y **B-C9** nuevo.
+
+### Correcciones del leader tras el veredicto
+
+Cinco hallazgos de documentacion del `reviewer`, todos atendidos: la etiqueta **B-C6 chocaba** con la
+de la feature #2 y se renumero a **B-C9**; se quito el "PENDIENTE" que contradecia al Nivel B ya
+ejecutado; se renumero un encabezado duplicado; se registro la medicion en la bitacora de pruebas
+negativas; y se corrigio la linea que aun declaraba los ocho casos pendientes.
+
+Se dejo escrito ademas un matiz que el `reviewer` señalo con razon: de los dos numeros confirmados,
+**el que de verdad protege es `synonymRowsToDelete`**. `tariffsToRemove` es tautologico frente a una
+guarda que ya existe, y se conserva por legibilidad, **no** se le atribuye una proteccion que no da.
+
+---
+
 ## 2026-09-17 — Feature #5: `restablecimiento_de_contrasena` → `done`
 
 better-auth ya traia el flujo completo (`requestPasswordReset`, `resetPassword`, y la tabla

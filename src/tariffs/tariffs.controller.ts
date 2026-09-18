@@ -209,7 +209,16 @@ export class TariffsController {
       'padre actual), no una decision: cual es el arancel real lo decide una persona. Cada ' +
       'renglon trae su cubo (A mecanico, B arrastra estructura, C parece arancel legitimo, D ' +
       'colision de termino) y los candidatos con DAI capturado salen marcados como fuera de ' +
-      'alcance, con su motivo.',
+      'alcance, con su motivo. LIMITE DECLARADO: este informe NO puede anticipar cuantas filas ' +
+      'de `synonyms` se borraran al aplicar el lote, y por eso no publica ningun campo que lo ' +
+      'prometa. El motivo esta medido: las colisiones las produce EL PROPIO LOTE al avanzar. ' +
+      'Varios candidatos comparten destino (68 destinos para los 158 candidatos del catalogo ' +
+      'real, y hasta 13 candidatos por destino); cada uno inserta su termino en el destino y ' +
+      'mueve ahi sus sinonimos, y el siguiente choca contra lo que el anterior acaba de poner. ' +
+      'Un candidato aislado produce 0 colisiones; los 158 juntos produjeron 106. Ninguna ' +
+      'consulta sobre el estado previo puede verlo. Ese numero SOLO lo da ' +
+      '`POST /tariffs/synonym-candidates/apply` con `dryRun: true`, que simula el lote completo ' +
+      'en orden — y es el que `apply` con `dryRun: false` exige confirmar.',
   })
   @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(informeCandidatosSalidaSchema) })
   @ApiResponse({ status: 401, description: 'Sesion ausente o expirada' })
@@ -230,12 +239,23 @@ export class TariffsController {
       'real, solo revalida dentro de la transaccion que cada renglon siga siendo un candidato ' +
       'legitimo. Es todo o nada. Con `dryRun` (el valor por omision) ejecuta la operacion ' +
       'completa y REVIERTE a proposito, devolviendo los conteos que habria dejado. Cada lote ' +
-      'queda respaldado en la misma transaccion y se puede deshacer por /rollback.',
+      'queda respaldado en la misma transaccion y se puede deshacer por /rollback. EL ENSAYO ES ' +
+      'LO QUE SE FIRMA: el ensayo es la UNICA fuente de cuantas filas de `synonyms` se borran, ' +
+      'porque esas colisiones las crea el propio lote al avanzar y el informe no puede ' +
+      'anticiparlas. Por eso `dryRun: false` EXIGE `confirmed` con los dos conteos que el ensayo ' +
+      'devolvio sobre este mismo lote —`synonymRowsToDelete` (su `skippedDuplicateSynonyms`) y ' +
+      '`tariffsToRemove` (su `applied`)—; el servidor los compara con lo que mide DENTRO de la ' +
+      'transaccion y responde 409 sin aplicar nada si la realidad ya no coincide. Con ' +
+      '`dryRun: true` el campo esta PROHIBIDO: pedir el ensayo no confirma nada.',
   })
   @ApiBody({ schema: esquemaSwagger(aplicarLimpiezaSchema) })
   @ApiResponse({ status: 200, schema: esquemaSwaggerSalida(resultadoLimpiezaSchema) })
   @ApiResponse({ status: 400, description: 'Lote vacio o con renglones que ya no son candidatos' })
   @ApiResponse({ status: 403, description: 'Requiere rol de administrador' })
+  @ApiResponse({
+    status: 409,
+    description: 'Lo confirmado del ensayo ya no coincide con lo que la operacion encontro',
+  })
   aplicarLimpieza(
     @Body(new ZodValidationPipe(aplicarLimpiezaSchema)) dto: AplicarLimpiezaDto,
     @CurrentUser() usuario: UsuarioAutenticado,

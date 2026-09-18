@@ -79,13 +79,52 @@ Cuatro bloques:
 **Sobre los índices:** el cambio toca **una** fila. Los índices GIN de trigramas
 (`sql/002-indices-busqueda.sql`) se actualizan solos en el `UPDATE` y **no hace falta reconstruirlos**.
 
-## 4. Por qué no se ejecutó aquí
+## 4. ENSAYADO contra una copia del catálogo real (2026-09-18)
 
-En esta máquina **no hay `.env`, no existe `sql/salida/003-datos.sql` (los datos reales no están
-versionados, por diseño) y no hay una base de arancode levantada**. La fila 8685 no se puede leer ni
-modificar.
+Kevin señaló que el catálogo sí existe: `raulzpxr_arancode.sql`, el volcado MySQL del sistema
+heredado. Se convirtieron **sólo** `tariffs` y `synonyms` a PostgreSQL, se cargaron en el contenedor
+efímero de `compose.yaml` y **ahí se ejecutó el procedimiento completo**.
 
-**Ninguna fila real ha sido tocada, ni leída.**
+### Lo que confirmó el dato
+
+| | Valor real |
+|---|---|
+| id | **8685** |
+| code | `''` (vacío; el marcador `SIN-CODIGO-8685` lo pone la migración) |
+| description | `- - Codos, curvas y manguitos, roscados` |
+| parent_id | **793** → código `73.07`, nivel 2 |
+| level | 5 · **dai 5.00** · 4 sinónimos |
+
+Y lo que cierra el caso, que es evidencia del dato y no de la nomenclatura:
+
+| id | código |
+|---|---|
+| 8684 | `7307.21.00.000` |
+| **8685** | **← la fila sin código** |
+| 8686 | `7307.23.00.000` |
+| 8687 | `7307.29.00.000` |
+
+**Los ids son consecutivos y `7307.22` no existe en ningún lugar del catálogo.** La fila ocupa
+exactamente la posición del `.22`, con la descripción oficial del `.22`. Los tres hermanos comparten
+además `dai = 5.00`.
+
+### El procedimiento, ejecutado
+
+Bloque 1 (lectura) → Bloque 2 (transacción con respaldo e invariantes) → Bloque 3 (verificación):
+la fila quedó con `7307.22.00.000`, nivel 5, padre 793, **sus 4 sinónimos intactos** y **0 filas con
+el prefijo `SIN-CODIGO`**. Después se probó el **Bloque 4**: la vuelta atrás desde
+`respaldo_arancel_8685` devolvió `SIN-CODIGO-8685` con los 4 sinónimos, y se pudo reaplicar.
+
+**Un ajuste respecto a lo previsto:** el padre **no cambia**. Los hermanos cuelgan de 793 y la fila ya
+cuelga de 793, así que en la práctica sólo cambian `code` y `level`. La regla del script —tomar el
+padre que comparten los hermanos— llega al mismo valor, pero conviene saberlo.
+
+### Lo que sigue pendiente
+
+**La corrida contra la base de PRODUCCIÓN.** El volcado es el MySQL heredado, no el PostgreSQL de
+producción, y a esa base no hay acceso desde aquí. **Ninguna fila de producción ha sido tocada.** Lo
+que cambia es el riesgo: el procedimiento ya se ejecutó completo, con su vuelta atrás, sobre el
+catálogo real.
 
 ## 5. Qué falta, y en qué orden — **asignado a Kevin (kevinmm@kata-software.com)**
 

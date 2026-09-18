@@ -57,19 +57,69 @@ export const renglonLimpiezaSchema = z.object({
 });
 export type RenglonLimpiezaDto = z.infer<typeof renglonLimpiezaSchema>;
 
-export const aplicarLimpiezaSchema = z.object({
-  items: z
-    .array(renglonLimpiezaSchema)
-    .min(1, 'El lote debe traer al menos un renglon aprobado')
-    .max(500, 'El lote no puede pasar de 500 renglones'),
-  /**
-   * `true` por omision **a proposito**: el ensayo general es el modo con el que
-   * se corre la primera vez, siempre. Quien quiera escribir de verdad tiene que
-   * pedirlo explicitamente; el descuido cuesta una corrida en vacio, no 158
-   * filas borradas.
-   */
-  dryRun: z.boolean().default(true),
+/**
+ * Lo que quien aplica el lote **firma**: los conteos que vio en el ensayo.
+ *
+ * Son los dos numeros que `apply` con `dryRun: true` devuelve para ese mismo
+ * lote —`skippedDuplicateSynonyms` y `applied`— y los unicos que describen lo
+ * que la operacion DESTRUYE: cuantas filas de `synonyms` desaparecen y cuantos
+ * aranceles se retiran.
+ */
+export const confirmacionLimpiezaSchema = z.object({
+  /** El `skippedDuplicateSynonyms` que devolvio el ensayo sobre este mismo lote. */
+  synonymRowsToDelete: z.number().int().min(0),
+  /** El `applied` que devolvio el ensayo: cuantos aranceles se retiran. */
+  tariffsToRemove: z.number().int().min(0),
 });
+export type ConfirmacionLimpiezaDto = z.infer<typeof confirmacionLimpiezaSchema>;
+
+export const aplicarLimpiezaSchema = z
+  .object({
+    items: z
+      .array(renglonLimpiezaSchema)
+      .min(1, 'El lote debe traer al menos un renglon aprobado')
+      .max(500, 'El lote no puede pasar de 500 renglones'),
+    /**
+     * `true` por omision **a proposito**: el ensayo general es el modo con el que
+     * se corre la primera vez, siempre. Quien quiera escribir de verdad tiene que
+     * pedirlo explicitamente; el descuido cuesta una corrida en vacio, no 158
+     * filas borradas.
+     */
+    dryRun: z.boolean().default(true),
+    /**
+     * **Obligatorio con `dryRun: false`, y prohibido con `dryRun: true`.**
+     *
+     * El ensayo es lo que se firma: quien va a escribir de verdad repite aqui
+     * los conteos que el ensayo le devolvio, y el servidor los compara con lo
+     * que mide DENTRO de la transaccion. Si la realidad ya no coincide —alguien
+     * edito el catalogo entre el ensayo y la aplicacion, o el lote cambio— el
+     * lote se rechaza con **409** y no hay `COMMIT`.
+     *
+     * Prohibido con `dryRun: true` porque pedir el ensayo **no confirma nada**:
+     * el ensayo PRODUCE el numero, no lo verifica. Aceptar el campo ahi
+     * sugeriria lo contrario, y el descuido se pagaria en la llamada siguiente.
+     */
+    confirmed: confirmacionLimpiezaSchema.optional(),
+  })
+  .superRefine((dto, ctx) => {
+    if (!dto.dryRun && dto.confirmed === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['confirmed'],
+        message:
+          'Con dryRun en false hay que confirmar los conteos que devolvio el ensayo: corre ' +
+          'apply con dryRun en true sobre este mismo lote y repite aqui su ' +
+          'skippedDuplicateSynonyms y su applied.',
+      });
+    }
+    if (dto.dryRun && dto.confirmed !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['confirmed'],
+        message: 'El ensayo (dryRun) es quien PRODUCE los conteos: no se confirma nada al pedirlo.',
+      });
+    }
+  });
 export type AplicarLimpiezaDto = z.infer<typeof aplicarLimpiezaSchema>;
 
 export const restaurarLimpiezaSchema = z.object({
@@ -116,6 +166,26 @@ export type CandidatoSinonimoDto = z.infer<typeof candidatoSinonimoSchema>;
  * La mitad importante del entregable: es la respuesta medida a "¿cuantos casos
  * requieren decision humana?". Se mide **siempre sobre el total**, nunca sobre la
  * pagina.
+ *
+ * ⚠️ **Lo que este resumen NO puede decir, y por que.** El informe **no puede
+ * anticipar cuantas filas de `synonyms` se borraran** al aplicar el lote, y por
+ * eso no publica ningun campo que lo prometa.
+ *
+ * El motivo esta medido, no supuesto (ensayo del 2026-09-18 contra una copia del
+ * catalogo real, 11,306 aranceles): **las colisiones las produce el propio lote
+ * al avanzar**. Hay **68 destinos distintos para 158 candidatos**, y hasta 13
+ * candidatos apuntando al mismo destino. Cada candidato inserta su termino en el
+ * destino y mueve ahi sus sinonimos; el siguiente candidato del mismo destino
+ * choca contra lo que el anterior **acaba de poner**, y esa fila se borra. Un
+ * candidato aislado produce **0** colisiones; los 158 juntos produjeron **106**.
+ *
+ * Ninguna consulta sobre el estado previo puede verlo, porque el estado contra el
+ * que `uq_synonyms_tariff_desc` se comprueba es el del momento, dentro de la
+ * transaccion. El unico que conoce ese numero es **`apply` con `dryRun: true`**,
+ * que simula el lote completo en orden — y es el numero que `apply` con
+ * `dryRun: false` **exige confirmar**. Publicar aqui un "se borran 0" cuando se
+ * borran 106 seria peor que no tener el campo: aparece en la firma de una
+ * operacion destructiva con la autoridad de un dato medido, y no lo es.
  */
 export const resumenCandidatosSchema = z.object({
   total: z.number(),
